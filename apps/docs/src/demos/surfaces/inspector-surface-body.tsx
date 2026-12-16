@@ -24,7 +24,7 @@ queryClient.setQueryData(
   stats,
 );
 
-const noop = () => {};
+const noop = async () => {};
 
 export interface InspectorSurfaceProps {
   /** Fixture node name for the properties tab; omit for the overview. */
