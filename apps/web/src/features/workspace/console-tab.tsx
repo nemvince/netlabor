@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { z } from 'zod';
 import { client } from '../../lib/api.ts';
 import { messageOf } from '../../lib/errors.ts';
+import { Spinner } from '../../components/page.tsx';
 
 function socketUrl(wsUrl: string): string {
   if (wsUrl.startsWith('/')) {
@@ -173,6 +174,7 @@ export function ConsoleTab({ nodeId, label }: { nodeId: string; label: string })
           }}
           role="status"
         >
+          {state !== 'error' ? <Spinner size={10} /> : null}
           {state === 'connecting'
             ? 'connecting…'
             : state === 'error'

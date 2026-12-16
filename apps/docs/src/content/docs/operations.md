@@ -121,7 +121,7 @@ The rules below are the storage-specific details.
 
    Create it with mode `0755`, owned by the controller user
    (`netlabor-controller`), and make sure every parent is world-traversable
-   (`0711` or `0755`). `bun scripts/install.sh --controller --storage-driver nfs
+   (`0711` or `0755`). `sudo bash scripts/install.sh --controller --storage-driver nfs
 --nfs-image-dir /srv/netlabor/images` does the ownership part; run the export
    itself once by hand.
 

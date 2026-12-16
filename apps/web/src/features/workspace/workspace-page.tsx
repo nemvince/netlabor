@@ -14,7 +14,7 @@ import { ReactFlowProvider, useReactFlow } from '@xyflow/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ConfirmDialog } from '../../components/confirm-dialog.tsx';
 import { Notice } from '../../components/notice.tsx';
-import { Loading } from '../../components/page.tsx';
+import { Loading, Spinner } from '../../components/page.tsx';
 import { toast } from '../../components/toast.tsx';
 import { client, orpc } from '../../lib/api.ts';
 import { messageOf } from '../../lib/errors.ts';
@@ -256,6 +256,7 @@ function WorkspaceBody({ projectId, project }: { projectId: string; project: Pro
   const [snapEnabled, setSnapEnabled] = useState(true);
   const [zoom, setZoom] = useState(1);
   const [busy, setBusy] = useState<string | null>(null);
+  const [activity, setActivity] = useState<string | null>(null);
   const [snapshotsOpen, setSnapshotsOpen] = useState(false);
   const [duplicateOpen, setDuplicateOpen] = useState(false);
   const [linkDialogId, setLinkDialogId] = useState<string | null>(null);
@@ -434,6 +435,15 @@ function WorkspaceBody({ projectId, project }: { projectId: string; project: Pro
     toast.success(message);
   }
 
+  async function withActivity<T>(label: string, run: () => Promise<T>): Promise<T> {
+    setActivity(label);
+    try {
+      return await run();
+    } finally {
+      setActivity(null);
+    }
+  }
+
   function centerPoint(): { x: number; y: number } {
     const rect = canvasHostRef.current?.getBoundingClientRect();
     if (!rect) return { x: 0, y: 0 };
@@ -453,6 +463,7 @@ function WorkspaceBody({ projectId, project }: { projectId: string; project: Pro
       fail('The project is locked; adding nodes is disabled.');
       return;
     }
+    const template = templates.data?.find((row) => row.id === templateId);
     try {
       const input: NodeCreateInput = {
         projectId,
@@ -463,7 +474,9 @@ function WorkspaceBody({ projectId, project }: { projectId: string; project: Pro
         layer: 'default',
         ...(properties ? { properties } : {}),
       };
-      const created = await client.nodes.create(input);
+      const created = await withActivity(`Adding ${template?.name ?? 'node'}…`, () =>
+        client.nodes.create(input),
+      );
       pushHistory({ kind: 'node.create', id: created.id, input, label: `add ${created.name}` });
       invalidateNodes();
       setSelection({ nodes: [created.id], links: [], drawings: [] });
@@ -562,7 +575,7 @@ function WorkspaceBody({ projectId, project }: { projectId: string; project: Pro
 
   async function createConnection(input: LinkCreateInput) {
     try {
-      const created = await client.links.create(input);
+      const created = await withActivity('Connecting nodes…', () => client.links.create(input));
       pushHistory({ kind: 'link.create', id: created.id, input, label: 'add link' });
       invalidateLinks();
       succeed('Link created.');
@@ -572,11 +585,11 @@ function WorkspaceBody({ projectId, project }: { projectId: string; project: Pro
     }
   }
 
-  async function updateNode(id: string, patch: NodeUpdateInput, label: string) {
+  async function updateNode(id: string, patch: NodeUpdateInput, label: string): Promise<void> {
     const row = nodeRows.find((node) => node.id === id);
     if (!row) return;
     try {
-      await client.nodes.update({ ...patch, id });
+      await withActivity('Saving changes…', () => client.nodes.update({ ...patch, id }));
       pushHistory({
         kind: 'node.update',
         id,
@@ -591,9 +604,11 @@ function WorkspaceBody({ projectId, project }: { projectId: string; project: Pro
     }
   }
 
-  async function updateDrawing(drawing: DrawingRow, text: string) {
+  async function updateDrawing(drawing: DrawingRow, text: string): Promise<void> {
     try {
-      await client.drawings.update({ id: drawing.id, text });
+      await withActivity('Saving drawing text…', () =>
+        client.drawings.update({ id: drawing.id, text }),
+      );
       invalidateDrawings();
       succeed('Drawing text saved.');
     } catch (error) {
@@ -653,12 +668,22 @@ function WorkspaceBody({ projectId, project }: { projectId: string; project: Pro
   }
 
   async function nodeAction(node: NodeRow, action: 'start' | 'stop' | 'suspend' | 'reload') {
+    const verb =
+      action === 'start'
+        ? 'Starting'
+        : action === 'stop'
+          ? 'Stopping'
+          : action === 'suspend'
+            ? 'Suspending'
+            : 'Reloading';
     try {
-      if (action === 'start' || action === 'reload') await ensureProjectOpen();
-      if (action === 'start') await client.nodes.start({ id: node.id });
-      else if (action === 'stop') await client.nodes.stop({ id: node.id });
-      else if (action === 'suspend') await client.nodes.suspend({ id: node.id });
-      else await client.nodes.reload({ id: node.id });
+      await withActivity(`${verb} ${node.name}…`, async () => {
+        if (action === 'start' || action === 'reload') await ensureProjectOpen();
+        if (action === 'start') await client.nodes.start({ id: node.id });
+        else if (action === 'stop') await client.nodes.stop({ id: node.id });
+        else if (action === 'suspend') await client.nodes.suspend({ id: node.id });
+        else await client.nodes.reload({ id: node.id });
+      });
       invalidateNodes();
       invalidateLinks();
       if (action === 'start' && node.consoleAutoStart) consoleFor(node, true);
@@ -670,8 +695,10 @@ function WorkspaceBody({ projectId, project }: { projectId: string; project: Pro
 
   async function setIsolated(node: NodeRow, isolated: boolean) {
     try {
-      if (isolated) await client.nodes.unisolate({ id: node.id });
-      else await client.nodes.isolate({ id: node.id });
+      await withActivity(`${isolated ? 'Unisolating' : 'Isolating'} ${node.name}…`, async () => {
+        if (isolated) await client.nodes.unisolate({ id: node.id });
+        else await client.nodes.isolate({ id: node.id });
+      });
       invalidateNodes();
       invalidateLinks();
       succeed(`${node.name} ${isolated ? 'unisolated' : 'isolated'}.`);
@@ -682,11 +709,13 @@ function WorkspaceBody({ projectId, project }: { projectId: string; project: Pro
 
   async function duplicateNode(node: NodeRow) {
     try {
-      const created = await client.nodes.duplicate({
-        id: node.id,
-        x: node.x + 32,
-        y: node.y + 32,
-      });
+      const created = await withActivity(`Duplicating ${node.name}…`, () =>
+        client.nodes.duplicate({
+          id: node.id,
+          x: node.x + 32,
+          y: node.y + 32,
+        }),
+      );
       pushHistory({
         kind: 'node.create',
         id: created.id,
@@ -758,20 +787,22 @@ function WorkspaceBody({ projectId, project }: { projectId: string; project: Pro
     if (!clipboard || clipboard.length === 0 || project.locked) return;
     try {
       const pasted: string[] = [];
-      for (const [index, source] of clipboard.entries()) {
-        const created = await client.nodes.duplicate({
-          id: source.id,
-          x: source.x + 28 * (index + 1),
-          y: source.y + 28 * (index + 1),
-        });
-        pushHistory({
-          kind: 'node.create',
-          id: created.id,
-          input: nodeInputFromRow(created),
-          label: `paste ${created.name}`,
-        });
-        pasted.push(created.id);
-      }
+      await withActivity('Pasting nodes…', async () => {
+        for (const [index, source] of clipboard.entries()) {
+          const created = await client.nodes.duplicate({
+            id: source.id,
+            x: source.x + 28 * (index + 1),
+            y: source.y + 28 * (index + 1),
+          });
+          pushHistory({
+            kind: 'node.create',
+            id: created.id,
+            input: nodeInputFromRow(created),
+            label: `paste ${created.name}`,
+          });
+          pasted.push(created.id);
+        }
+      });
       invalidateNodes();
       setSelection({ nodes: pasted, links: [], drawings: [] });
       succeed(`Pasted ${pasted.length} ${pasted.length === 1 ? 'node' : 'nodes'}.`);
@@ -792,20 +823,28 @@ function WorkspaceBody({ projectId, project }: { projectId: string; project: Pro
     const centerX = xs.reduce((sum, value) => sum + value, 0) / xs.length;
     const centerY = ys.reduce((sum, value) => sum + value, 0) / ys.length;
     try {
-      for (const node of selected) {
-        const x =
-          mode === 'left' ? minX : mode === 'right' ? maxX : mode === 'center-h' ? centerX : node.x;
-        const y =
-          mode === 'top' ? minY : mode === 'bottom' ? maxY : mode === 'middle' ? centerY : node.y;
-        await client.nodes.update({ id: node.id, x, y });
-        pushHistory({
-          kind: 'node.update',
-          id: node.id,
-          before: previousPatch(node),
-          after: { x, y },
-          label: `align ${node.name}`,
-        });
-      }
+      await withActivity('Aligning selection…', async () => {
+        for (const node of selected) {
+          const x =
+            mode === 'left'
+              ? minX
+              : mode === 'right'
+                ? maxX
+                : mode === 'center-h'
+                  ? centerX
+                  : node.x;
+          const y =
+            mode === 'top' ? minY : mode === 'bottom' ? maxY : mode === 'middle' ? centerY : node.y;
+          await client.nodes.update({ id: node.id, x, y });
+          pushHistory({
+            kind: 'node.update',
+            id: node.id,
+            before: previousPatch(node),
+            after: { x, y },
+            label: `align ${node.name}`,
+          });
+        }
+      });
       invalidateNodes();
       succeed('Selection aligned.');
     } catch (error) {
@@ -823,21 +862,23 @@ function WorkspaceBody({ projectId, project }: { projectId: string; project: Pro
     const last = sorted[sorted.length - 1];
     if (!first || !last) return;
     try {
-      for (let index = 1; index < sorted.length - 1; index += 1) {
-        const node = sorted[index];
-        if (!node) continue;
-        const fraction = index / (sorted.length - 1);
-        const x = axis === 'horizontal' ? first.x + (last.x - first.x) * fraction : node.x;
-        const y = axis === 'vertical' ? first.y + (last.y - first.y) * fraction : node.y;
-        await client.nodes.update({ id: node.id, x, y });
-        pushHistory({
-          kind: 'node.update',
-          id: node.id,
-          before: previousPatch(node),
-          after: { x, y },
-          label: `distribute ${node.name}`,
-        });
-      }
+      await withActivity('Distributing selection…', async () => {
+        for (let index = 1; index < sorted.length - 1; index += 1) {
+          const node = sorted[index];
+          if (!node) continue;
+          const fraction = index / (sorted.length - 1);
+          const x = axis === 'horizontal' ? first.x + (last.x - first.x) * fraction : node.x;
+          const y = axis === 'vertical' ? first.y + (last.y - first.y) * fraction : node.y;
+          await client.nodes.update({ id: node.id, x, y });
+          pushHistory({
+            kind: 'node.update',
+            id: node.id,
+            before: previousPatch(node),
+            after: { x, y },
+            label: `distribute ${node.name}`,
+          });
+        }
+      });
       invalidateNodes();
       succeed('Selection distributed.');
     } catch (error) {
@@ -862,17 +903,20 @@ function WorkspaceBody({ projectId, project }: { projectId: string; project: Pro
       return;
     }
     try {
-      const buffer = new Uint8Array(await file.arrayBuffer());
-      let binary = '';
-      for (let index = 0; index < buffer.length; index += 0x8000) {
-        binary += String.fromCharCode(...buffer.subarray(index, index + 0x8000));
-      }
-      const path = `drawings/${Date.now()}-${file.name.replace(/[^A-Za-z0-9._-]/g, '_')}`;
-      await client.projects.files.write({
-        projectId,
-        path,
-        content: btoa(binary),
-        encoding: 'base64',
+      const path = await withActivity('Uploading image…', async () => {
+        const buffer = new Uint8Array(await file.arrayBuffer());
+        let binary = '';
+        for (let index = 0; index < buffer.length; index += 0x8000) {
+          binary += String.fromCharCode(...buffer.subarray(index, index + 0x8000));
+        }
+        const uploaded = `drawings/${Date.now()}-${file.name.replace(/[^A-Za-z0-9._-]/g, '_')}`;
+        await client.projects.files.write({
+          projectId,
+          path: uploaded,
+          content: btoa(binary),
+          encoding: 'base64',
+        });
+        return uploaded;
       });
       const point = centerPoint();
       const input = {
@@ -888,7 +932,7 @@ function WorkspaceBody({ projectId, project }: { projectId: string; project: Pro
         filePath: path,
         style: {},
       };
-      const created = await client.drawings.create(input);
+      const created = await withActivity('Adding image…', () => client.drawings.create(input));
       pushHistory({ kind: 'drawing.create', id: created.id, input, label: 'add image' });
       invalidateDrawings();
       setSelection({ nodes: [], links: [], drawings: [created.id] });
@@ -923,7 +967,7 @@ function WorkspaceBody({ projectId, project }: { projectId: string; project: Pro
           : { stroke: '#8b959d', fill: 'transparent', fontSize: 14, textAlign: 'left' as const },
     };
     try {
-      const created = await client.drawings.create(input);
+      const created = await withActivity(`Adding ${type}…`, () => client.drawings.create(input));
       pushHistory({
         kind: 'drawing.create',
         id: created.id,
@@ -942,7 +986,9 @@ function WorkspaceBody({ projectId, project }: { projectId: string; project: Pro
     const action = popUndo();
     if (!action) return;
     try {
-      const inverse = await applyHistory(action, 'undo');
+      const inverse = await withActivity(`Undoing: ${action.label}…`, () =>
+        applyHistory(action, 'undo'),
+      );
       pushRedo(inverse);
       invalidateTopology();
       succeed(`Undid: ${action.label}.`);
@@ -956,7 +1002,9 @@ function WorkspaceBody({ projectId, project }: { projectId: string; project: Pro
     const action = popRedo();
     if (!action) return;
     try {
-      const inverse = await applyHistory(action, 'redo');
+      const inverse = await withActivity(`Redoing: ${action.label}…`, () =>
+        applyHistory(action, 'redo'),
+      );
       pushUndo(inverse);
       invalidateTopology();
       succeed(`Redid: ${action.label}.`);
@@ -1113,9 +1161,9 @@ function WorkspaceBody({ projectId, project }: { projectId: string; project: Pro
   function handleLinkContextAction(action: LinkContextAction) {
     const link = linkContextMenu?.link;
     if (!link) return;
-    const run = async (op: () => Promise<unknown>, message: string) => {
+    const run = async (op: () => Promise<unknown>, message: string, label = 'Working…') => {
       try {
-        await op();
+        await withActivity(label, op);
         invalidateLinks();
         succeed(message);
       } catch (error) {
@@ -1127,25 +1175,45 @@ function WorkspaceBody({ projectId, project }: { projectId: string; project: Pro
         setLinkDialogId(link.id);
         break;
       case 'suspend':
-        void run(() => client.links.update({ id: link.id, suspend: true }), 'Link suspended.');
+        void run(
+          () => client.links.update({ id: link.id, suspend: true }),
+          'Link suspended.',
+          'Suspending link…',
+        );
         break;
       case 'resume':
-        void run(() => client.links.update({ id: link.id, suspend: false }), 'Link resumed.');
+        void run(
+          () => client.links.update({ id: link.id, suspend: false }),
+          'Link resumed.',
+          'Resuming link…',
+        );
         break;
       case 'capture-start':
-        void run(async () => {
-          await client.links.capture.start({ linkId: link.id });
-          openWireshark(link.id, `Wireshark ${link.nodeAName} ↔ ${link.nodeBName}`);
-        }, 'Capture started.');
+        void run(
+          async () => {
+            await client.links.capture.start({ linkId: link.id });
+            openWireshark(link.id, `Wireshark ${link.nodeAName} ↔ ${link.nodeBName}`);
+          },
+          'Capture started.',
+          'Starting capture…',
+        );
         break;
       case 'capture-stop':
-        void run(() => client.links.capture.stop({ linkId: link.id }), 'Capture stopped.');
+        void run(
+          () => client.links.capture.stop({ linkId: link.id }),
+          'Capture stopped.',
+          'Stopping capture…',
+        );
         break;
       case 'wireshark':
         openWireshark(link.id, `Wireshark ${link.nodeAName} ↔ ${link.nodeBName}`);
         break;
       case 'clear-filters':
-        void run(() => client.links.filters.clear({ linkId: link.id }), 'Link filters cleared.');
+        void run(
+          () => client.links.filters.clear({ linkId: link.id }),
+          'Link filters cleared.',
+          'Clearing filters…',
+        );
         break;
       case 'delete':
         setDeleteTarget({ nodes: [], links: [link], drawings: [] });
@@ -1233,11 +1301,47 @@ function WorkspaceBody({ projectId, project }: { projectId: string; project: Pro
 
   useEffect(() => () => setProjectStatus(null), [setProjectStatus]);
 
+  const pendingLabel =
+    activity ??
+    (busy === 'toggle-open'
+      ? project.status === 'opened'
+        ? 'Closing project…'
+        : 'Opening project…'
+      : busy === 'start-all'
+        ? 'Starting nodes…'
+        : busy === 'stop-all'
+          ? 'Stopping nodes…'
+          : busy === 'lock'
+            ? project.locked
+              ? 'Unlocking project…'
+              : 'Locking project…'
+            : null) ??
+    (saveScene.isPending ? 'Saving canvas…' : null);
+  const working = pendingLabel !== null || exportState?.busy === true;
+
   return (
     <div
       className="relative flex h-full min-h-0 flex-col overflow-hidden"
-      style={{ background: 'var(--color-panel-sunken)' }}
+      style={{
+        background: 'var(--color-panel-sunken)',
+        cursor: working ? 'progress' : undefined,
+      }}
     >
+      {pendingLabel ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none absolute top-14 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] shadow-sm"
+          style={{
+            borderColor: 'var(--color-rule)',
+            background: 'var(--color-panel)',
+            color: 'var(--color-ink)',
+          }}
+        >
+          <Spinner size={12} />
+          {pendingLabel}
+        </div>
+      ) : null}
       <ProjectTopBar
         project={project}
         nodeCount={nodeRows.length}
@@ -1428,7 +1532,7 @@ function WorkspaceBody({ projectId, project }: { projectId: string; project: Pro
                   link={selectedLink}
                   drawing={selectedDrawing}
                   symbols={symbols.data ?? []}
-                  onUpdateNode={(id, patch, label) => void updateNode(id, patch, label)}
+                  onUpdateNode={updateNode}
                   onOpenLink={(linkId) => setLinkDialogId(linkId)}
                   onDeleteLink={(link) =>
                     setDeleteTarget({ nodes: [], links: [link], drawings: [] })
@@ -1436,7 +1540,7 @@ function WorkspaceBody({ projectId, project }: { projectId: string; project: Pro
                   onDeleteDrawing={(drawing) =>
                     setDeleteTarget({ nodes: [], links: [], drawings: [drawing] })
                   }
-                  onUpdateDrawing={(drawing, text) => void updateDrawing(drawing, text)}
+                  onUpdateDrawing={updateDrawing}
                 />
               </div>
             ) : null}

@@ -21,6 +21,7 @@ export function useMe(): MeState {
   const can = useCallback(
     (privilege: string) => {
       if (!me) return false;
+      if (me.roles.includes('pending')) return false;
       if (me.roles.includes('admin')) return true;
       return (me.privileges as string[]).includes(privilege);
     },

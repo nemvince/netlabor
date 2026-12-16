@@ -80,11 +80,17 @@ export function userRoutes(os: Implementer) {
         await setUserPassword(context.db, input.id, input.password);
         return { ok: true as const };
       }),
-      lookup: os.users.lookup.handler(async ({ input, context }) => lookupUsers(context.db, input)),
+      lookup: os.users.lookup.handler(async ({ input, context }) => {
+        if (context.auth.pending) throw new AppError('FORBIDDEN', 'account is awaiting approval');
+        return lookupUsers(context.db, input);
+      }),
     },
 
     groups: {
-      list: os.groups.list.handler(async ({ context }) => listGroups(context.db)),
+      list: os.groups.list.handler(async ({ context }) => {
+        if (context.auth.pending) throw new AppError('FORBIDDEN', 'account is awaiting approval');
+        return listGroups(context.db);
+      }),
       create: os.groups.create.handler(async ({ input, context }) =>
         upsertGroup(context.db, groupActor(context), {
           name: input.name,
@@ -112,7 +118,10 @@ export function userRoutes(os: Implementer) {
     },
 
     roles: {
-      list: os.roles.list.handler(async ({ context }) => listRoles(context.db)),
+      list: os.roles.list.handler(async ({ context }) => {
+        if (context.auth.pending) throw new AppError('FORBIDDEN', 'account is awaiting approval');
+        return listRoles(context.db);
+      }),
       create: os.roles.create.handler(async ({ input, context }) =>
         createRole(context.db, {
           name: input.name,

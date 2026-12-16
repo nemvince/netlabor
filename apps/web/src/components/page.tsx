@@ -68,6 +68,11 @@ export function Loading({ label = 'Loading…' }: { label?: string }) {
   );
 }
 
+/** Inline spinner for buttons and status pills during a pending request. */
+export function Spinner({ size = 12 }: { size?: number }) {
+  return <CircleNotchIcon size={size} className="animate-spin shrink-0" aria-hidden />;
+}
+
 export function RuleRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border px-4 py-2 last:border-b-0">

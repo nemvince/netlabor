@@ -26,6 +26,11 @@ export const nav: NavGroup[] = [
         label: 'Getting started',
         summary: 'First project, first node, first console, first link.',
       },
+      {
+        href: '/classroom',
+        label: 'Classroom setup',
+        summary: 'Prepare images and templates once, then let students build labs.',
+      },
     ],
   },
   {

@@ -73,7 +73,7 @@ Agent (fresh installs only):
   --agent-url <url>       URL the controller uses to reach this agent (default http://<host>:8081)
   --compute-name <name>   compute name in the controller (default hostname)
   --token <token>         skip registration and use this compute token
-  --underlay-host <ip>    controller underlay address the agent dials
+  --underlay-host <ip>    this compute's underlay address other computes dial
   --underlay-index <n>    underlay address index (default 1)
   --underlay-interface <if>  default wg0
   --with-docker           install Docker Engine for container nodes
@@ -545,6 +545,7 @@ install_agent() {
     local base="" agent_url="$AGENT_URL"
     [[ -n "$agent_url" ]] || agent_url="http://$(hostname -f 2>/dev/null || hostname):8081"
     [[ -n "$COMPUTE_NAME" ]] || COMPUTE_NAME=$(hostname -f 2>/dev/null || hostname)
+    ask UNDERLAY_HOST "Underlay address other computes reach this host on" "$UNDERLAY_HOST"
     if [[ -z "$TOKEN" ]]; then
       base=$(controller_base)
       if [[ -z "$base" ]]; then
@@ -554,7 +555,6 @@ install_agent() {
       ask COMPUTE_NAME "Compute name" "$COMPUTE_NAME"
       ask AGENT_URL "Agent URL reachable from the controller" "$agent_url"
       agent_url=$AGENT_URL
-      [[ -n "$UNDERLAY_HOST" ]] || ask UNDERLAY_HOST "Controller underlay address" "$UNDERLAY_HOST"
       if [[ -z "$ADMIN_PASSWORD" && $INSTALL_CONTROLLER -eq 0 ]]; then
         ask_secret ADMIN_PASSWORD "Controller admin password (empty = register later in the UI)"
       fi
@@ -618,11 +618,13 @@ ENV
       echo "NB_NFS_IMAGE_DIR=$NFS_IMAGE_DIR" >>"$ENV_DIR/agent.env"
     fi
     say "Wrote $ENV_DIR/agent.env"
-    write_nfs_override agent
     if [[ -n "$REG_TOKEN" ]] && command -v systemctl >/dev/null 2>&1; then
       systemctl enable --now netlabor-agent >/dev/null 2>&1 && say "Started netlabor-agent"
     fi
   fi
+  # Re-run updates of the image or project directories must refresh the
+  # RequiresMountsFor/ReadWritePaths drop-in too, not only fresh installs.
+  write_nfs_override agent
 
   if [[ $WITH_NAT -eq 1 ]]; then install_nat_bridge; fi
 }

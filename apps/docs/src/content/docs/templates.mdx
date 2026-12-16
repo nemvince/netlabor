@@ -62,9 +62,10 @@ Roles: `editor` and `owner` may write templates, so a project lead can curate ap
 
 ## Image coverage
 
-`requiredImages` entries name an image kind and an optional image id or build. Before a node starts,
-the controller checks that each required image has a `present` replica on the node's compute. A miss
-fails with `IMAGE_MISSING` and the UI links to **Images** and **Sync**. Image coverage is also shown
+`requiredImages` entries name an image kind and an optional image id or build. When a node starts,
+the controller ensures each referenced library image has a `present` replica on the node's compute,
+fetching it from a peer or the controller if needed (or verifying the shared NFS copy). Only a
+missing library image fails with `IMAGE_MISSING`. Image coverage is also shown
 in the template details and in the missing-image hint on a node, using the same helper as the table
 above.
 

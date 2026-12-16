@@ -143,7 +143,7 @@ export async function updateProvider(
       input.scopes,
       input.groupClaim,
       input.groupMappings,
-      input.defaultRoleId ?? existing.default_role_id,
+      input.defaultRoleId === undefined ? existing.default_role_id : input.defaultRoleId,
       input.autoCreate,
       input.enabled,
     ],

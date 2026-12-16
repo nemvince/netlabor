@@ -20,7 +20,7 @@ import { Badge } from '../components/badge.tsx';
 import { ConfirmDialog } from '../components/confirm-dialog.tsx';
 import { EmptyState } from '../components/empty-state.tsx';
 import { Select } from '../components/field.tsx';
-import { Loading, Page, PageHeader } from '../components/page.tsx';
+import { Loading, Page, PageHeader, Spinner } from '../components/page.tsx';
 import { SearchInput } from '../components/search-input.tsx';
 import { Table, TBody, Td, THead, Th, Tr } from '../components/table.tsx';
 import { toast } from '../components/toast.tsx';
@@ -315,7 +315,9 @@ export function ProjectsPage() {
                             variant="ghost"
                             size="xs"
                           >
-                            {isOpened ? (
+                            {pending ? (
+                              <Spinner size={13} />
+                            ) : isOpened ? (
                               <Square size={13} aria-hidden />
                             ) : (
                               <Play size={13} aria-hidden />
@@ -339,7 +341,9 @@ export function ProjectsPage() {
                             variant="ghost"
                             size="xs"
                           >
-                            {project.locked ? (
+                            {pending ? (
+                              <Spinner size={13} />
+                            ) : project.locked ? (
                               <Unlock size={13} aria-hidden />
                             ) : (
                               <Lock size={13} aria-hidden />

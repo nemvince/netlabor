@@ -10,7 +10,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import { copyFile, link, mkdir, rename, rm, stat } from 'node:fs/promises';
+import { chmod, copyFile, link, mkdir, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { SQL } from 'bun';
 
@@ -231,6 +231,8 @@ async function ensureImage(
         await copyFile(source, target);
       }
     }
+    // Workers read the shared store after root_squash; keep files world-readable.
+    await chmod(target, 0o644).catch(() => undefined);
     cache[source] = { size: real.size, mtimeMs: real.mtimeMs, sha256, filename: storedFilename };
   }
   return {

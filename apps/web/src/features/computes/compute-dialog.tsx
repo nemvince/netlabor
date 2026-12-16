@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { Dialog, DialogFooter } from '../../components/dialog.tsx';
 import { Field, Input } from '../../components/field.tsx';
 import { Notice } from '../../components/notice.tsx';
+import { Spinner } from '../../components/page.tsx';
 import { useMe } from '../../features/auth/use-me.ts';
 import { client, orpc } from '../../lib/api.ts';
 import { formatBytes } from '../../lib/bytes.ts';
@@ -349,12 +350,19 @@ function DockerImagesSection({ computeId, canPull }: { computeId: string; canPul
         <Button
           type="button"
           aria-label="Reload Docker images"
+          title={images.isFetching ? 'Reloading Docker images…' : 'Reload Docker images'}
           disabled={images.isFetching}
           onClick={() => void images.refetch()}
           variant="outline"
           size="xs"
         >
-          <RefreshCw size={12} aria-hidden />
+          {images.isFetching ? (
+            <>
+              <Spinner size={12} /> Reloading…
+            </>
+          ) : (
+            <RefreshCw size={12} aria-hidden />
+          )}
         </Button>
       </div>
       {images.isPending ? (
@@ -404,7 +412,15 @@ function DockerImagesSection({ computeId, canPull }: { computeId: string; canPul
             variant="default"
             size="xs"
           >
-            <Boxes size={12} aria-hidden /> {pulling ? 'Pulling…' : 'Pull'}
+            {pulling ? (
+              <>
+                <Spinner size={12} /> Pulling…
+              </>
+            ) : (
+              <>
+                <Boxes size={12} aria-hidden /> Pull
+              </>
+            )}
           </Button>
         </div>
       ) : null}

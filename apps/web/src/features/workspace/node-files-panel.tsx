@@ -12,7 +12,7 @@ import { useDeferredValue, useEffect, useState } from 'react';
 import { ConfirmDialog } from '../../components/confirm-dialog.tsx';
 import { Input } from '../../components/field.tsx';
 import { Notice } from '../../components/notice.tsx';
-import { Loading } from '../../components/page.tsx';
+import { Loading, Spinner } from '../../components/page.tsx';
 import { client, orpc } from '../../lib/api.ts';
 import { formatBytes } from '../../lib/bytes.ts';
 import { messageOf } from '../../lib/errors.ts';
@@ -115,11 +115,12 @@ export function NodeFilesPanel({ node }: { node: NodeRow }) {
           type="button"
           aria-label="Reload files"
           title="Reload files"
+          disabled={files.isFetching}
           onClick={() => void files.refetch()}
           variant="outline"
           size="xs"
         >
-          <RefreshCw size={12} aria-hidden />
+          {files.isFetching ? <Spinner size={12} /> : <RefreshCw size={12} aria-hidden />}
         </Button>
       </div>
       {files.isPending ? (

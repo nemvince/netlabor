@@ -137,8 +137,8 @@ export function Palette({
                     <div key={template.id} className="flex items-start gap-0.5">
                       <button
                         type="button"
-                        draggable={!disabled}
-                        disabled={disabled}
+                        draggable={!disabled && missing.length === 0 && hostMissing === null}
+                        disabled={disabled || missing.length > 0 || hostMissing !== null}
                         onDragStart={(event) => {
                           event.dataTransfer.setData(TEMPLATE_MIME, template.id);
                           event.dataTransfer.effectAllowed = 'move';

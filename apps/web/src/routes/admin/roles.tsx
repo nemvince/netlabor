@@ -246,7 +246,7 @@ export function RolesAdminPage() {
     <Page>
       <PageHeader
         title="Roles"
-        description="The six built-in roles are fixed; custom roles hold any subset of the privilege list."
+        description="Built-in roles are fixed; custom roles hold any subset of the privilege list."
         actions={
           canWrite ? (
             <Button

@@ -122,8 +122,9 @@ router exposes serial and Ethernet ports matching its configured adapters, and a
 single port.
 
 Use **Start** in the inspector, or **Start all** in the project top bar. The top bar disables
-**Start all** until the project is open. Starting a QEMU node also requires its image to be present
-on the compute; missing images fail with `IMAGE_MISSING` and a library hint in the UI.
+**Start all** until the project is open. Starting a QEMU node fetches its library image onto the
+compute automatically when it is not there yet; only an image that is missing from the library
+fails with `IMAGE_MISSING`.
 
 <div class="docs-callout" data-tone="warn">
   <span class="docs-callout__label">Node files need a stopped node</span>

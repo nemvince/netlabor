@@ -14,7 +14,7 @@ import { ConfirmDialog } from '../../components/confirm-dialog.tsx';
 import { Dialog } from '../../components/dialog.tsx';
 import { Input, Textarea } from '../../components/field.tsx';
 import { Notice } from '../../components/notice.tsx';
-import { Loading } from '../../components/page.tsx';
+import { Loading, Spinner } from '../../components/page.tsx';
 import { orpc } from '../../lib/api.ts';
 import { formatBytes } from '../../lib/bytes.ts';
 import { messageOf } from '../../lib/errors.ts';
@@ -210,13 +210,14 @@ export function ProjectFilesDialog({
           <Button
             type="button"
             aria-label="Reload files"
-            title="Reload files"
+            title={files.isFetching ? 'Reloading files…' : 'Reload files'}
+            disabled={files.isFetching}
             onClick={() => void files.refetch()}
             className="ml-auto"
             variant="outline"
             size="xs"
           >
-            <RefreshCw size={12} aria-hidden />
+            {files.isFetching ? <Spinner size={12} /> : <RefreshCw size={12} aria-hidden />}
           </Button>
         </nav>
 
@@ -293,9 +294,10 @@ export function ProjectFilesDialog({
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') {
                     event.preventDefault();
-                    createFile();
+                    if (!writeFile.isPending) createFile();
                   }
                 }}
+                disabled={writeFile.isPending}
                 className="py-1 text-[11px]"
               />
               <Button
@@ -306,7 +308,7 @@ export function ProjectFilesDialog({
                 variant="outline"
                 size="xs"
               >
-                <FilePlus2 size={12} aria-hidden />
+                {writeFile.isPending ? <Spinner size={12} /> : <FilePlus2 size={12} aria-hidden />}
               </Button>
             </div>
           </div>
@@ -341,7 +343,15 @@ export function ProjectFilesDialog({
                 variant="default"
                 size="xs"
               >
-                <Save size={12} aria-hidden /> {writeFile.isPending ? 'Saving…' : 'Save'}
+                {writeFile.isPending ? (
+                  <>
+                    <Spinner size={12} /> Saving…
+                  </>
+                ) : (
+                  <>
+                    <Save size={12} aria-hidden /> Save
+                  </>
+                )}
               </Button>
             </div>
             {!canRead ? (

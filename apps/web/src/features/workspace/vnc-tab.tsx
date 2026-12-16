@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { z } from 'zod';
 import { client } from '../../lib/api.ts';
 import { messageOf } from '../../lib/errors.ts';
+import { Spinner } from '../../components/page.tsx';
 
 function socketUrl(wsUrl: string): string {
   // The controller ticket endpoint reports the console path for both purposes;
@@ -227,6 +228,7 @@ export function VncTab({ nodeId, label }: { nodeId: string; label: string }) {
         >
           <div className="flex items-center gap-2 text-[12px]">
             <Monitor size={14} aria-hidden style={{ color: 'var(--color-ink-faint)' }} />
+            {!notice ? <Spinner size={12} /> : null}
             <span
               style={{
                 color: state === 'error' ? 'var(--color-signal-down)' : 'var(--color-ink-dim)',

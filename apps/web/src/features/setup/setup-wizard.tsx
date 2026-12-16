@@ -22,6 +22,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { Field, Input, Select } from '../../components/field.tsx';
 import { Notice } from '../../components/notice.tsx';
+import { Spinner } from '../../components/page.tsx';
 import { client, orpc } from '../../lib/api.ts';
 import { trackOsDownload } from '../../lib/download-toasts.ts';
 import { messageOf } from '../../lib/errors.ts';
@@ -109,10 +110,10 @@ export function SetupWizard() {
   if (status.isPending) {
     return (
       <main
-        className="flex min-h-screen items-center justify-center text-[13px]"
+        className="flex min-h-screen items-center justify-center gap-2 text-[13px]"
         style={{ color: 'var(--color-ink-faint)' }}
       >
-        Checking controller state…
+        <Spinner size={14} /> Checking controller state…
       </main>
     );
   }
@@ -167,7 +168,13 @@ export function SetupWizard() {
                 variant="default"
                 size="sm"
               >
-                {createAdmin.isPending ? 'Creating…' : 'Create admin account'}
+                {createAdmin.isPending ? (
+                  <>
+                    <Spinner size={13} /> Creating…
+                  </>
+                ) : (
+                  'Create admin account'
+                )}
               </Button>
             </div>
           </div>
@@ -204,45 +211,55 @@ function EnvironmentStep({ onContinue }: { onContinue: () => void }) {
         title="Your environment"
         hint="Appliance builds run on compute agents. You can register more later on the Computes page."
       />
-      <div
-        className="rounded-[3px] border px-3 py-2 text-[12px]"
-        style={{ borderColor: 'var(--color-rule)', background: 'var(--color-panel-sunken)' }}
-      >
-        <div className="flex items-center gap-2">
-          <Server size={15} aria-hidden style={{ color: 'var(--color-ink-faint)' }} />
-          <span className="font-medium">
-            {online > 0
-              ? `${online} of ${rows.length} compute agent${rows.length === 1 ? '' : 's'} online`
-              : 'No compute agents registered yet'}
-          </span>
+      {computes.isPending ? (
+        <div
+          className="flex items-center gap-2 rounded-[3px] border px-3 py-2 text-[12px]"
+          style={{ borderColor: 'var(--color-rule)', background: 'var(--color-panel-sunken)' }}
+          role="status"
+        >
+          <Spinner size={14} /> Checking compute agents…
         </div>
-        {rows.map((compute) => (
-          <div
-            key={compute.id}
-            className="mt-1 flex items-center gap-2 text-[11px]"
-            style={{ color: 'var(--color-ink-faint)' }}
-          >
-            <Cable size={11} aria-hidden />
-            {compute.name} ·{' '}
-            <span
-              style={{
-                color:
-                  compute.status === 'online'
-                    ? 'var(--color-signal-up)'
-                    : 'var(--color-signal-warn)',
-              }}
-            >
-              {compute.status}
+      ) : (
+        <div
+          className="rounded-[3px] border px-3 py-2 text-[12px]"
+          style={{ borderColor: 'var(--color-rule)', background: 'var(--color-panel-sunken)' }}
+        >
+          <div className="flex items-center gap-2">
+            <Server size={15} aria-hidden style={{ color: 'var(--color-ink-faint)' }} />
+            <span className="font-medium">
+              {online > 0
+                ? `${online} of ${rows.length} compute agent${rows.length === 1 ? '' : 's'} online`
+                : 'No compute agents registered yet'}
             </span>
           </div>
-        ))}
-        {online === 0 ? (
-          <p className="mt-2 text-[11px]" style={{ color: 'var(--color-ink-dim)' }}>
-            Preparation still queues below; downloads and builds start as soon as an agent is
-            online.
-          </p>
-        ) : null}
-      </div>
+          {rows.map((compute) => (
+            <div
+              key={compute.id}
+              className="mt-1 flex items-center gap-2 text-[11px]"
+              style={{ color: 'var(--color-ink-faint)' }}
+            >
+              <Cable size={11} aria-hidden />
+              {compute.name} ·{' '}
+              <span
+                style={{
+                  color:
+                    compute.status === 'online'
+                      ? 'var(--color-signal-up)'
+                      : 'var(--color-signal-warn)',
+                }}
+              >
+                {compute.status}
+              </span>
+            </div>
+          ))}
+          {online === 0 ? (
+            <p className="mt-2 text-[11px]" style={{ color: 'var(--color-ink-dim)' }}>
+              Preparation still queues below; downloads and builds start as soon as an agent is
+              online.
+            </p>
+          ) : null}
+        </div>
+      )}
       <Button
         type="button"
         onClick={onContinue}
@@ -398,9 +415,15 @@ function PresetsStep({
           variant="default"
           size="sm"
         >
-          {selected.length > 0
-            ? `Prepare ${selected.length} image${selected.length === 1 ? '' : 's'}`
-            : 'Skip — nothing to prepare'}
+          {osImages.isPending ? (
+            <>
+              <Spinner size={13} /> Checking available images…
+            </>
+          ) : selected.length > 0 ? (
+            `Prepare ${selected.length} image${selected.length === 1 ? '' : 's'}`
+          ) : (
+            'Skip — nothing to prepare'
+          )}
         </Button>
       </div>
     </div>
@@ -695,7 +718,9 @@ function ProgressStep({ choices }: { choices: PresetChoice[] }) {
             <Check size={13} aria-hidden /> Setup complete — open netlabor
           </>
         ) : (
-          'Preparing…'
+          <>
+            <Spinner size={13} /> Preparing…
+          </>
         )}
       </Button>
     </div>

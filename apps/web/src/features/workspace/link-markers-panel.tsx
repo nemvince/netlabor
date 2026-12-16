@@ -13,7 +13,7 @@ import { Badge } from '../../components/badge.tsx';
 import { ConfirmDialog } from '../../components/confirm-dialog.tsx';
 import { Field, Input, Select } from '../../components/field.tsx';
 import { Notice } from '../../components/notice.tsx';
-import { Loading } from '../../components/page.tsx';
+import { Loading, Spinner } from '../../components/page.tsx';
 import { client, orpc } from '../../lib/api.ts';
 import { messageOf } from '../../lib/errors.ts';
 import { queryClient } from '../../lib/query-client.ts';
@@ -246,7 +246,9 @@ export function LinkMarkersPanel({
                       variant="ghost"
                       size="xs"
                     >
-                      {marker.paused ? (
+                      {busy === `pause:${marker.id}` ? (
+                        <Spinner size={11} />
+                      ) : marker.paused ? (
                         <Play size={11} aria-hidden />
                       ) : (
                         <Pause size={11} aria-hidden />

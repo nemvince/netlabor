@@ -228,11 +228,7 @@ function ProviderDialog({
           <Field
             label="Default role"
             htmlFor="oidc-default-role"
-            hint={
-              roles.length === 0
-                ? 'Listing roles requires user.read.'
-                : 'Applied to new accounts. Leave unset to put them in the no-privilege pending role until an admin changes it.'
-            }
+            hint="Applied to new accounts. Leave unset to put them in the no-privilege pending role until an admin changes it."
           >
             <Select id="oidc-default-role" {...form.register('defaultRoleId')}>
               <option value="">No default role</option>
@@ -331,7 +327,6 @@ function ProviderDialog({
 export function OidcAdminPage() {
   const { me, can } = useMe();
   const canWrite = can('settings.write');
-  const canReadUsers = can('user.read');
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [dialog, setDialog] = useState<
     { mode: 'create' } | { mode: 'edit'; provider: OidcProviderRow } | null
@@ -344,7 +339,7 @@ export function OidcAdminPage() {
   });
   const roles = useQuery({
     ...orpc.roles.list.queryOptions({ input: {} }),
-    enabled: canWrite && canReadUsers,
+    enabled: canWrite,
   });
 
   const deleteProvider = useMutation({

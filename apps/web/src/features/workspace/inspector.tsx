@@ -10,6 +10,7 @@ import { Notice } from '../../components/notice.tsx';
 import { Table, TBody, Td, THead, Th, Tr } from '../../components/table.tsx';
 import { useMe } from '../../features/auth/use-me.ts';
 import { formatStamp } from '../../lib/format.ts';
+import { Spinner } from '../../components/page.tsx';
 import {
   GroupedPropertyFields,
   PROPERTY_FIELDS,
@@ -45,11 +46,11 @@ interface InspectorProps {
   link: LinkRow | null;
   drawing: DrawingRow | null;
   symbols: SymbolRow[];
-  onUpdateNode: (id: string, patch: NodeUpdateInput, label: string) => void;
+  onUpdateNode: (id: string, patch: NodeUpdateInput, label: string) => Promise<void>;
   onOpenLink: (linkId: string) => void;
   onDeleteLink: (link: LinkRow) => void;
   onDeleteDrawing: (drawing: DrawingRow) => void;
-  onUpdateDrawing: (drawing: DrawingRow, text: string) => void;
+  onUpdateDrawing: (drawing: DrawingRow, text: string) => Promise<void>;
 }
 
 /** Right-hand inspector: node properties, ports, files, console, link and drawing detail. */
@@ -74,6 +75,7 @@ export function Inspector({
   const [portFormat, setPortFormat] = useState('');
   const [portMapping, setPortMapping] = useState<unknown>([]);
   const [portsError, setPortsError] = useState<string | null>(null);
+  const [saving, setSaving] = useState<'properties' | 'ports' | 'advanced' | null>(null);
 
   const form = useForm<NodeValues>({
     resolver: zodResolver(nodeSchema),
@@ -129,7 +131,7 @@ export function Inspector({
   }, [node]);
 
   const projectLocked = project.locked;
-  const canUpdate = can('node.update') && !projectLocked;
+  const canUpdate = can('node.update') && !projectLocked && saving === null;
   const canFiles = can('node.files');
   const canLinkWrite = can('link.write') && !projectLocked;
   const portsKind: PropertyField['portsKind'] =
@@ -149,8 +151,8 @@ export function Inspector({
   };
 
   /** Save port labels and the structured port map without touching other fields. */
-  function savePorts() {
-    if (!node) return;
+  async function savePorts() {
+    if (!node || saving !== null) return;
     const next: Record<string, unknown> = {
       ...props,
       firstPortName: portFirst.trim() === '' ? undefined : portFirst.trim(),
@@ -164,12 +166,17 @@ export function Inspector({
     }
     setPortsError(null);
     setProps(validated.value);
-    onUpdateNode(node.id, { properties: validated.value }, 'ports');
+    setSaving('ports');
+    try {
+      await onUpdateNode(node.id, { properties: validated.value }, 'ports');
+    } finally {
+      setSaving(null);
+    }
   }
 
   /** One save for identity, placement, and validated runtime properties. */
-  function saveAll(values: NodeValues) {
-    if (!node) return;
+  async function saveAll(values: NodeValues) {
+    if (!node || saving !== null) return;
     let nextProperties = props;
     if (node.nodeType === 'iou') {
       const validated = parseTemplateProperties('iou', props);
@@ -193,19 +200,24 @@ export function Inspector({
       nextProperties = { ...props, portsMapping: validated.value.portsMapping };
     }
     setAdvancedError(null);
-    onUpdateNode(
-      node.id,
-      {
-        name: values.name.trim(),
-        symbol: values.symbol,
-        locked: values.locked,
-        consoleAutoStart: values.consoleAutoStart,
-        x: values.x,
-        y: values.y,
-        properties: nextProperties,
-      },
-      'properties',
-    );
+    setSaving('properties');
+    try {
+      await onUpdateNode(
+        node.id,
+        {
+          name: values.name.trim(),
+          symbol: values.symbol,
+          locked: values.locked,
+          consoleAutoStart: values.consoleAutoStart,
+          x: values.x,
+          y: values.y,
+          properties: nextProperties,
+        },
+        'properties',
+      );
+    } finally {
+      setSaving(null);
+    }
   }
 
   return (
@@ -471,8 +483,9 @@ export function Inspector({
                   ) : null}
                   <Button
                     type="button"
-                    disabled={!canUpdate}
+                    disabled={!canUpdate || saving !== null}
                     onClick={() => {
+                      if (saving !== null) return;
                       let parsed: unknown;
                       try {
                         parsed = JSON.parse(advanced);
@@ -486,17 +499,24 @@ export function Inspector({
                       }
                       setAdvancedError(null);
                       setProps(parsed as Record<string, unknown>);
-                      onUpdateNode(
+                      setSaving('advanced');
+                      void onUpdateNode(
                         node.id,
                         { properties: parsed as Record<string, unknown> },
-                        'properties',
-                      );
+                        'advanced JSON',
+                      ).finally(() => setSaving(null));
                     }}
                     className="mt-1"
                     variant="outline"
                     size="xs"
                   >
-                    Save advanced JSON
+                    {saving === 'advanced' ? (
+                      <>
+                        <Spinner size={11} /> Saving…
+                      </>
+                    ) : (
+                      'Save advanced JSON'
+                    )}
                   </Button>
                 </details>
                 <div
@@ -508,12 +528,20 @@ export function Inspector({
                 >
                   <Button
                     type="submit"
-                    disabled={!canUpdate || form.formState.isSubmitting}
+                    disabled={!canUpdate || saving !== null}
                     className="w-full"
                     variant="default"
                     size="xs"
                   >
-                    <Save size={12} aria-hidden /> Save changes
+                    {saving === 'properties' ? (
+                      <>
+                        <Spinner size={11} /> Saving…
+                      </>
+                    ) : (
+                      <>
+                        <Save size={12} aria-hidden /> Save changes
+                      </>
+                    )}
                   </Button>
                 </div>
               </form>
@@ -527,12 +555,20 @@ export function Inspector({
                     <span className="nb-rule-label">Port settings</span>
                     <Button
                       type="button"
-                      disabled={!canUpdate}
-                      onClick={savePorts}
+                      disabled={!canUpdate || saving !== null}
+                      onClick={() => void savePorts()}
                       variant="outline"
                       size="xs"
                     >
-                      <Save size={12} aria-hidden /> Save ports
+                      {saving === 'ports' ? (
+                        <>
+                          <Spinner size={11} /> Saving…
+                        </>
+                      ) : (
+                        <>
+                          <Save size={12} aria-hidden /> Save ports
+                        </>
+                      )}
                     </Button>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
@@ -765,9 +801,10 @@ function DrawingTextEditor({
 }: {
   drawing: DrawingRow;
   editable: boolean;
-  onSave: (text: string) => void;
+  onSave: (text: string) => Promise<void>;
 }) {
   const [text, setText] = useState(drawing.text ?? '');
+  const [saving, setSaving] = useState(false);
   useEffect(() => {
     setText(drawing.text ?? '');
   }, [drawing.id, drawing.text]);
@@ -775,23 +812,41 @@ function DrawingTextEditor({
     return <Textarea className="mt-2 min-h-24 text-[12px]" readOnly value={text} />;
   }
   const dirty = text !== (drawing.text ?? '');
+  async function save() {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await onSave(text);
+    } finally {
+      setSaving(false);
+    }
+  }
   return (
     <div className="mt-2 flex flex-col gap-1.5">
       <Textarea
         aria-label="Drawing text"
         className="min-h-24 text-[12px]"
         value={text}
+        disabled={saving}
         onChange={(event) => setText(event.target.value)}
       />
       <Button
         type="button"
-        disabled={!dirty}
-        onClick={() => onSave(text)}
+        disabled={!dirty || saving}
+        onClick={() => void save()}
         className="self-end"
         variant="default"
         size="xs"
       >
-        <Save size={12} aria-hidden /> Save text
+        {saving ? (
+          <>
+            <Spinner size={11} /> Saving…
+          </>
+        ) : (
+          <>
+            <Save size={12} aria-hidden /> Save text
+          </>
+        )}
       </Button>
     </div>
   );

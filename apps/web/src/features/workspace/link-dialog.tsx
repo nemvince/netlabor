@@ -17,7 +17,7 @@ import { Badge } from '../../components/badge.tsx';
 import { Dialog, DialogFooter } from '../../components/dialog.tsx';
 import { Field, Input, Textarea } from '../../components/field.tsx';
 import { Notice } from '../../components/notice.tsx';
-import { Loading } from '../../components/page.tsx';
+import { Loading, Spinner } from '../../components/page.tsx';
 import { TabBar, type TabItem } from '../../components/tab-bar.tsx';
 import { client, orpc } from '../../lib/api.ts';
 import { formatBytes } from '../../lib/bytes.ts';
@@ -202,7 +202,7 @@ export function LinkDialog({
 
   async function clearFilters() {
     if (!linkData) return;
-    setBusy('filters');
+    setBusy('clear');
     setError(null);
     setNotice(null);
     try {
@@ -219,7 +219,7 @@ export function LinkDialog({
 
   async function capture(action: 'start' | 'stop') {
     if (!linkData) return;
-    setBusy('capture');
+    setBusy(`capture:${action}`);
     setError(null);
     setNotice(null);
     try {
@@ -314,7 +314,15 @@ export function LinkDialog({
                 variant="outline"
                 size="xs"
               >
-                <RotateCcw size={12} aria-hidden /> {busy === 'reset' ? 'Resetting…' : 'Reset'}
+                {busy === 'reset' ? (
+                  <>
+                    <Spinner size={12} /> Resetting…
+                  </>
+                ) : (
+                  <>
+                    <RotateCcw size={12} aria-hidden /> Reset
+                  </>
+                )}
               </Button>
               <Button
                 type="button"
@@ -323,7 +331,11 @@ export function LinkDialog({
                 variant="outline"
                 size="xs"
               >
-                {linkData.suspend ? (
+                {busy === 'suspend' ? (
+                  <>
+                    <Spinner size={12} /> {linkData.suspend ? 'Resuming…' : 'Suspending…'}
+                  </>
+                ) : linkData.suspend ? (
                   <>
                     <Play size={12} aria-hidden /> Resume link
                   </>
@@ -354,7 +366,13 @@ export function LinkDialog({
                   variant="outline"
                   size="xs"
                 >
-                  {busy === 'style' ? 'Saving…' : 'Save appearance'}
+                  {busy === 'style' ? (
+                    <>
+                      <Spinner size={11} /> Saving…
+                    </>
+                  ) : (
+                    'Save appearance'
+                  )}
                 </Button>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -429,7 +447,13 @@ export function LinkDialog({
                     variant="outline"
                     size="xs"
                   >
-                    Clear
+                    {busy === 'clear' ? (
+                      <>
+                        <Spinner size={11} /> Clearing…
+                      </>
+                    ) : (
+                      'Clear'
+                    )}
                   </Button>
                   <Button
                     type="button"
@@ -438,7 +462,13 @@ export function LinkDialog({
                     variant="default"
                     size="xs"
                   >
-                    {busy === 'filters' ? 'Applying…' : 'Apply'}
+                    {busy === 'filters' ? (
+                      <>
+                        <Spinner size={11} /> Applying…
+                      </>
+                    ) : (
+                      'Apply'
+                    )}
                   </Button>
                 </div>
               </div>
@@ -548,7 +578,15 @@ export function LinkDialog({
                   variant="default"
                   size="xs"
                 >
-                  <Radio size={12} aria-hidden /> Start capture
+                  {busy === 'capture:start' ? (
+                    <>
+                      <Spinner size={12} /> Starting…
+                    </>
+                  ) : (
+                    <>
+                      <Radio size={12} aria-hidden /> Start capture
+                    </>
+                  )}
                 </Button>
                 <Button
                   type="button"
@@ -557,7 +595,15 @@ export function LinkDialog({
                   variant="outline"
                   size="xs"
                 >
-                  <Square size={12} aria-hidden /> Stop capture
+                  {busy === 'capture:stop' ? (
+                    <>
+                      <Spinner size={12} /> Stopping…
+                    </>
+                  ) : (
+                    <>
+                      <Square size={12} aria-hidden /> Stop capture
+                    </>
+                  )}
                 </Button>
                 {linkData.capture ? (
                   <>

@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { Dialog, DialogFooter } from '../../components/dialog.tsx';
 import { Field, Input } from '../../components/field.tsx';
 import { Notice } from '../../components/notice.tsx';
-import { Loading } from '../../components/page.tsx';
+import { Loading, Spinner } from '../../components/page.tsx';
 import { Table, TBody, Td, THead, Th, Tr } from '../../components/table.tsx';
 import { client, orpc } from '../../lib/api.ts';
 import { formatBytes } from '../../lib/bytes.ts';
@@ -56,6 +56,7 @@ export function SnapshotsDialog({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const snapshots = useQuery(orpc.snapshots.list.queryOptions({ input: { projectId } }));
   const form = useForm<SnapshotValues>({
     resolver: zodResolver(snapshotSchema),
@@ -119,12 +120,16 @@ export function SnapshotsDialog({
   }
 
   async function downloadSnapshot(snapshotId: string) {
+    if (downloadingId !== null) return;
     setError(null);
+    setDownloadingId(snapshotId);
     try {
       const result = await client.snapshots.download({ id: snapshotId });
       triggerDownload(result.downloadUrl);
     } catch (downloadError) {
       setError(messageOf(downloadError));
+    } finally {
+      setDownloadingId(null);
     }
   }
 
@@ -180,7 +185,15 @@ export function SnapshotsDialog({
             </Field>
           </div>
           <Button type="submit" disabled={busy} variant="default" size="sm">
-            <Camera size={13} aria-hidden /> {busy ? 'Working…' : 'Create snapshot'}
+            {busy ? (
+              <>
+                <Spinner size={13} /> Working…
+              </>
+            ) : (
+              <>
+                <Camera size={13} aria-hidden /> Create snapshot
+              </>
+            )}
           </Button>
         </form>
 
@@ -242,11 +255,16 @@ export function SnapshotsDialog({
                         type="button"
                         title={`Download ${snapshot.name}`}
                         aria-label={`Download ${snapshot.name}`}
+                        disabled={downloadingId !== null || busy}
                         onClick={() => void downloadSnapshot(snapshot.id)}
                         variant="ghost"
                         size="xs"
                       >
-                        <Download size={12} aria-hidden />
+                        {downloadingId === snapshot.id ? (
+                          <Spinner size={12} />
+                        ) : (
+                          <Download size={12} aria-hidden />
+                        )}
                       </Button>
                       {deleteConfirmId === snapshot.id ? (
                         <Button
@@ -256,7 +274,13 @@ export function SnapshotsDialog({
                           variant="destructive"
                           size="xs"
                         >
-                          Confirm
+                          {remove.isPending ? (
+                            <>
+                              <Spinner size={11} /> Deleting…
+                            </>
+                          ) : (
+                            'Confirm'
+                          )}
                         </Button>
                       ) : (
                         <Button
@@ -278,7 +302,13 @@ export function SnapshotsDialog({
           </Table>
         )}
         <DialogFooter>
-          <Button type="button" onClick={() => onOpenChange(false)} variant="outline" size="sm">
+          <Button
+            type="button"
+            onClick={() => onOpenChange(false)}
+            disabled={busy || remove.isPending}
+            variant="outline"
+            size="sm"
+          >
             Close
           </Button>
         </DialogFooter>

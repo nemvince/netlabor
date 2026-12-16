@@ -33,6 +33,7 @@ import {
 } from '@netlabor/ui/components/dropdown-menu';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Badge } from '../components/badge.tsx';
+import { Spinner } from '../components/page.tsx';
 import { ToastViewport } from '../components/toast.tsx';
 import { useMe } from '../features/auth/use-me.ts';
 import { useWorkspaceStore } from '../features/workspace/store.ts';
@@ -232,8 +233,8 @@ function PendingApproval() {
           An administrator must let you in
         </h1>
         <p className="mt-2 text-[13px]" style={{ color: 'var(--color-ink-dim)' }}>
-          Your single sign-on account was created with no role yet. Once an administrator assigns
-          you a role, this page goes away and your projects appear in the rail.
+          Your account was created without a role yet. Once an administrator assigns you a role,
+          this page goes away and your projects appear in the rail.
         </p>
         <Button
           type="button"
@@ -416,9 +417,18 @@ export function AppShell({ children }: { children: ReactNode }) {
                     <DropdownMenuItem
                       className="flex cursor-pointer items-center gap-2 rounded-[2px] px-2 py-1.5 text-[12.5px] outline-none data-[highlighted]:bg-[var(--color-panel-raised)]"
                       style={{ color: 'var(--color-signal-down)' }}
+                      disabled={logout.isPending}
                       onClick={() => logout.mutate({})}
                     >
-                      <LogOut size={13} aria-hidden /> Sign out
+                      {logout.isPending ? (
+                        <>
+                          <Spinner size={13} /> Signing out…
+                        </>
+                      ) : (
+                        <>
+                          <LogOut size={13} aria-hidden /> Sign out
+                        </>
+                      )}
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenuPortal>

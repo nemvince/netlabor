@@ -13,7 +13,7 @@ import { useState } from 'react';
 import { Badge } from '../components/badge.tsx';
 import { ConfirmDialog } from '../components/confirm-dialog.tsx';
 import { EmptyState } from '../components/empty-state.tsx';
-import { Loading, Page, PageHeader } from '../components/page.tsx';
+import { Loading, Page, PageHeader, Spinner } from '../components/page.tsx';
 import { Table, TBody, Td, THead, Th, Tr } from '../components/table.tsx';
 import { PoolsSection } from '../features/admin/pool-section.tsx';
 import { NotAllowed } from '../features/auth/require-auth.tsx';
@@ -207,8 +207,7 @@ export function ComputesPage() {
                           variant="ghost"
                           size="xs"
                         >
-                          <Activity size={13} aria-hidden />
-                          {pinging ? '…' : null}
+                          {pinging ? <Spinner size={13} /> : <Activity size={13} aria-hidden />}
                         </Button>
                         <Button
                           type="button"

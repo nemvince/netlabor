@@ -94,6 +94,7 @@ function OsImageEntry({
   row,
   progress,
   busy,
+  starting,
   canWrite,
   onDownload,
   onOpen,
@@ -101,6 +102,7 @@ function OsImageEntry({
   row: OsImageRow;
   progress: number | null;
   busy: boolean;
+  starting: boolean;
   canWrite: boolean;
   onDownload: () => void;
   onOpen: () => void;
@@ -141,7 +143,7 @@ function OsImageEntry({
         {canWrite && state !== 'ready' ? (
           <Button
             type="button"
-            disabled={busy || state === 'downloading' || row.sourceUrl === null}
+            disabled={busy || starting || state === 'downloading' || row.sourceUrl === null}
             title={
               row.sourceUrl === null
                 ? 'This entry has no source URL; adopt an existing library image instead.'
@@ -151,12 +153,12 @@ function OsImageEntry({
             variant="outline"
             size="xs"
           >
-            {busy || state === 'downloading' ? (
+            {busy || starting || state === 'downloading' ? (
               <RefreshCw size={11} className="animate-spin" aria-hidden />
             ) : (
               <Download size={11} aria-hidden />
             )}
-            Download
+            {starting ? 'Starting…' : 'Download'}
           </Button>
         ) : null}
         <Button
@@ -185,6 +187,7 @@ function OsImageEntry({
 function OsImageDetailDialog({
   row,
   progress,
+  starting,
   canWrite,
   onOpenChange,
   onDownload,
@@ -194,6 +197,7 @@ function OsImageDetailDialog({
 }: {
   row: OsImageRow;
   progress: number | null;
+  starting: boolean;
   canWrite: boolean;
   onOpenChange: (open: boolean) => void;
   onDownload: () => void;
@@ -307,12 +311,17 @@ function OsImageDetailDialog({
         {canWrite && state !== 'ready' && row.sourceUrl !== null ? (
           <Button
             type="button"
-            disabled={state === 'downloading'}
+            disabled={state === 'downloading' || starting}
             onClick={onDownload}
             variant="outline"
             size="sm"
           >
-            <Download size={12} aria-hidden /> Download
+            {starting ? (
+              <RefreshCw size={12} className="animate-spin" aria-hidden />
+            ) : (
+              <Download size={12} aria-hidden />
+            )}
+            {starting ? 'Starting…' : 'Download'}
           </Button>
         ) : null}
         {canWrite ? (
@@ -427,8 +436,10 @@ function BuildEntry({
             variant="outline"
             size="xs"
           >
-            {cancelling ? <RefreshCw size={11} className="animate-spin" aria-hidden /> : null}
-            Cancel
+            {cancelling ? (
+              <RefreshCw size={11} className="animate-spin" aria-hidden />
+            ) : null}
+            {cancelling ? 'Cancelling…' : 'Cancel'}
           </Button>
         ) : null}
         {build.status === 'completed' ? (
@@ -610,8 +621,10 @@ function BuildDetailDialog({
             variant="outline"
             size="sm"
           >
-            {cancelling ? <RefreshCw size={11} className="animate-spin" aria-hidden /> : null}
-            Cancel build
+            {cancelling ? (
+              <RefreshCw size={11} className="animate-spin" aria-hidden />
+            ) : null}
+            {cancelling ? 'Cancelling…' : 'Cancel build'}
           </Button>
         ) : null}
         <Button type="button" onClick={close} variant="outline" size="sm">
@@ -660,6 +673,7 @@ export function ApplianceImagesPanel({
   const [buildOpen, setBuildOpen] = useState(false);
   const [templateTarget, setTemplateTarget] = useState<ApplianceBuildRow | null>(null);
   const [cancelling, setCancelling] = useState<string | null>(null);
+  const [startingDownload, setStartingDownload] = useState<string | null>(null);
   const [detailTarget, setDetailTarget] = useState<OsImageRow | null>(null);
   const [buildDetail, setBuildDetail] = useState<ApplianceBuildRow | null>(null);
   const downloadProgress = useOsDownloadProgress();
@@ -731,13 +745,16 @@ export function ApplianceImagesPanel({
   }
 
   async function startDownload(row: OsImageRow) {
-    if (row.status === 'downloading') return;
+    if (row.status === 'downloading' || startingDownload !== null) return;
+    setStartingDownload(row.id);
     try {
       const job = await client.appliances.os.download({ id: row.id });
       // Progress is tracked app-wide by the download-toast tracker.
       trackOsDownload(job);
     } catch (error) {
       toast.error(messageOf(error));
+    } finally {
+      setStartingDownload(null);
     }
     invalidateOs();
     void queryClient.invalidateQueries({ queryKey: orpc.jobs.list.key() });
@@ -891,6 +908,7 @@ export function ApplianceImagesPanel({
                   row={row}
                   progress={downloadProgress[row.id] ?? null}
                   busy={row.status === 'downloading'}
+                  starting={startingDownload === row.id}
                   canWrite={canWrite}
                   onDownload={() => void startDownload(row)}
                   onOpen={() => setDetailTarget(row)}
@@ -1075,6 +1093,7 @@ export function ApplianceImagesPanel({
         <OsImageDetailDialog
           row={detailRow}
           progress={downloadProgress[detailRow.id] ?? null}
+          starting={startingDownload === detailRow.id}
           canWrite={canWrite}
           onOpenChange={(open) => {
             if (!open) setDetailTarget(null);

@@ -27,4 +27,14 @@ describe('clientAddress', () => {
   test('falls back to the socket address when the proxy sent nothing', () => {
     expect(clientAddress(request({}), '127.0.0.1', true)).toBe('127.0.0.1');
   });
+
+  test('falls back when forwarded headers are empty', () => {
+    expect(
+      clientAddress(
+        request({ 'x-forwarded-for': '  ', 'x-real-ip': '203.0.113.10' }),
+        '127.0.0.1',
+        true,
+      ),
+    ).toBe('203.0.113.10');
+  });
 });

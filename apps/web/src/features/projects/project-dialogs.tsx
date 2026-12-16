@@ -126,91 +126,105 @@ export function CreateProjectDialog({
             {...form.register('description')}
           />
         </Field>
-        <Field
-          label="Pool"
-          htmlFor="project-pool"
-          hint="Leave empty to resolve the compute per node."
-        >
-          <Select id="project-pool" {...form.register('poolId')}>
-            <option value="">No pool</option>
-            {(pools.data ?? []).map((pool) => (
-              <option key={pool.id} value={pool.id}>
-                {pool.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <div className="flex flex-col gap-1">
-          <span className="text-[12px] font-medium" style={{ color: 'var(--color-ink-dim)' }}>
-            Variables
-          </span>
-          <p className="text-[11px]" style={{ color: 'var(--color-ink-faint)' }}>
-            Use them as {'{{name}}'} in template properties and startup configs.
-          </p>
-          <div className="mt-1 flex flex-col gap-1.5">
-            {variables.fields.map((field, index) => (
-              <div key={field.id} className="flex items-center gap-1.5">
-                <Input
-                  aria-label={`Variable ${index + 1} name`}
-                  placeholder="key"
-                  className="w-1/3"
-                  {...form.register(`variables.${index}.key`)}
-                />
-                <Input
-                  aria-label={`Variable ${index + 1} value`}
-                  placeholder="value"
-                  {...form.register(`variables.${index}.value`)}
-                />
-                <Button
-                  type="button"
-                  aria-label={`Remove variable ${index + 1}`}
-                  onClick={() => variables.remove(index)}
-                  variant="ghost"
-                  size="xs"
-                >
-                  <X size={13} aria-hidden />
-                </Button>
-              </div>
-            ))}
-          </div>
-          <div className="mt-1">
-            <Button
-              type="button"
-              onClick={() => variables.append({ key: '', value: '' })}
-              variant="outline"
-              size="xs"
-            >
-              <Plus size={12} aria-hidden /> Add variable
-            </Button>
-          </div>
-          {variableError ? (
-            <p className="text-[11px]" role="alert" style={{ color: 'var(--color-signal-down)' }}>
-              {variableError}
-            </p>
-          ) : null}
-        </div>
-        <fieldset
-          className="flex flex-col gap-1.5 rounded-[3px] border px-3 py-2"
+        <details
+          className="rounded-[3px] border px-3 py-2"
           style={{ borderColor: 'var(--color-rule)' }}
         >
-          <legend className="nb-rule-label px-1">Project policy</legend>
-          <CheckboxOption
-            label="Open on controller start"
-            description="Create the namespace and dataplane when the controller boots."
-            {...form.register('autoOpen')}
-          />
-          <CheckboxOption
-            label="Close when idle"
-            description="Remove the dataplane after the configured idle period."
-            {...form.register('autoClose')}
-          />
-          <CheckboxOption
-            label="Start nodes on open"
-            description="Start every node after the project opens."
-            {...form.register('autoStart')}
-          />
-        </fieldset>
-        {pools.isError ? <Notice tone="error">{messageOf(pools.error)}</Notice> : null}
+          <summary className="cursor-pointer text-[12px]" style={{ color: 'var(--color-ink-dim)' }}>
+            Advanced options
+          </summary>
+          <div className="mt-3 flex flex-col gap-3">
+            <Field
+              label="Pool"
+              htmlFor="project-pool"
+              hint="Leave empty to place each node on the least loaded compute."
+            >
+              <Select id="project-pool" {...form.register('poolId')}>
+                <option value="">No pool</option>
+                {(pools.data ?? []).map((pool) => (
+                  <option key={pool.id} value={pool.id}>
+                    {pool.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <div className="flex flex-col gap-1">
+              <span className="text-[12px] font-medium" style={{ color: 'var(--color-ink-dim)' }}>
+                Variables
+              </span>
+              <p className="text-[11px]" style={{ color: 'var(--color-ink-faint)' }}>
+                Use them as {'{{name}}'} in template properties and startup configs.
+              </p>
+              <div className="mt-1 flex flex-col gap-1.5">
+                {variables.fields.map((field, index) => (
+                  <div key={field.id} className="flex items-center gap-1.5">
+                    <Input
+                      aria-label={`Variable ${index + 1} name`}
+                      placeholder="key"
+                      className="w-1/3"
+                      {...form.register(`variables.${index}.key`)}
+                    />
+                    <Input
+                      aria-label={`Variable ${index + 1} value`}
+                      placeholder="value"
+                      {...form.register(`variables.${index}.value`)}
+                    />
+                    <Button
+                      type="button"
+                      aria-label={`Remove variable ${index + 1}`}
+                      onClick={() => variables.remove(index)}
+                      variant="ghost"
+                      size="xs"
+                    >
+                      <X size={13} aria-hidden />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-1">
+                <Button
+                  type="button"
+                  onClick={() => variables.append({ key: '', value: '' })}
+                  variant="outline"
+                  size="xs"
+                >
+                  <Plus size={12} aria-hidden /> Add variable
+                </Button>
+              </div>
+              {variableError ? (
+                <p
+                  className="text-[11px]"
+                  role="alert"
+                  style={{ color: 'var(--color-signal-down)' }}
+                >
+                  {variableError}
+                </p>
+              ) : null}
+            </div>
+            <fieldset
+              className="flex flex-col gap-1.5 rounded-[3px] border px-3 py-2"
+              style={{ borderColor: 'var(--color-rule)' }}
+            >
+              <legend className="nb-rule-label px-1">Project policy</legend>
+              <CheckboxOption
+                label="Open on controller start"
+                description="Create the namespace and dataplane when the controller boots."
+                {...form.register('autoOpen')}
+              />
+              <CheckboxOption
+                label="Close when idle"
+                description="Remove the dataplane after the configured idle period."
+                {...form.register('autoClose')}
+              />
+              <CheckboxOption
+                label="Start nodes on open"
+                description="Start every node after the project opens."
+                {...form.register('autoStart')}
+              />
+            </fieldset>
+            {pools.isError ? <Notice tone="error">{messageOf(pools.error)}</Notice> : null}
+          </div>
+        </details>
         <DialogFooter>
           <Button type="button" onClick={() => onOpenChange(false)} variant="outline" size="sm">
             Cancel

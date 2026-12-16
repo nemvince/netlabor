@@ -15,7 +15,13 @@ import { decryptSecret, newId } from '@netlabor/shared';
 import type { SQL } from 'bun';
 import type { AppDeps } from '../implementer.ts';
 import { stripHostLevelProperties } from './host-options.ts';
-import { type ImageRequirement, listImages, matchRequiredImage } from './images.ts';
+import {
+  ensureOnCompute,
+  type ImageRequirement,
+  listImages,
+  matchRequiredImage,
+  sourceForTarget,
+} from './images.ts';
 import { dropNodeLinkDataplanes, ensureProjectLinkDataplanes } from './links.ts';
 import { allocatePort, releaseNodePorts } from './ports.ts';
 import { ensureProjectSlot, requireUnlocked } from './projects.ts';
@@ -110,14 +116,17 @@ interface TemplateData {
 }
 
 /** Compute selection: explicit, template, template pool, project pool, sole online. */
-async function resolveCompute(
+export async function resolveCompute(
   deps: AppDeps,
   projectId: string,
   explicitComputeId: string | undefined,
   template: TemplateData | null,
 ): Promise<string> {
   const online = await deps.db.unsafe<{ id: string; name: string }[]>(
-    `SELECT id, name FROM computes WHERE status = 'online' ORDER BY name`,
+    `SELECT c.id, c.name
+       FROM computes c
+      WHERE c.status = 'online'
+      ORDER BY (SELECT count(*) FROM nodes n WHERE n.compute_id = c.id) ASC, c.name ASC`,
   );
   const requireOnline = (computeId: string): string => {
     const match = online.find((compute) => compute.id === computeId);
@@ -153,7 +162,7 @@ async function resolveCompute(
     if (rows[0]) return rows[0].compute_id;
   }
 
-  if (online.length === 1 && online[0]) return online[0].id;
+  if (online[0]) return online[0].id;
   throw new AppError('AGENT_UNAVAILABLE', 'no compute available for this node', {
     details: { onlineComputes: online.length },
   });
@@ -712,6 +721,32 @@ export async function reconcileNodeConsolePorts(deps: AppDeps): Promise<void> {
   }
 }
 
+/**
+ * A start ensures every image the node references is present on its compute,
+ * fetching from a peer or the controller when it was only synced elsewhere.
+ * Students can use a centrally prepared image on any compute without syncing.
+ */
+export async function ensureNodeImages(deps: AppDeps, node: NodeRow): Promise<void> {
+  const imageIds = [...collectImageIds(node.properties)];
+  if (imageIds.length === 0) return;
+  const present = await deps.db.unsafe<{ image_id: string }[]>(
+    `SELECT image_id FROM image_replicas
+      WHERE compute_id = $1 AND state = 'present' AND image_id = ANY($2::uuid[])`,
+    [node.computeId, imageIds],
+  );
+  const have = new Set(present.map((row) => row.image_id));
+  const missing = imageIds.filter((id) => !have.has(id));
+  if (missing.length === 0) return;
+  const images = await deps.db.unsafe<{ id: string; sha256: string; filename: string }[]>(
+    'SELECT id, sha256, filename FROM images WHERE id = ANY($1::uuid[])',
+    [missing],
+  );
+  for (const image of images) {
+    const source = await sourceForTarget(deps, image, node.computeId);
+    await ensureOnCompute(deps, image, node.computeId, source);
+  }
+}
+
 /** Start/stop/suspend/reload through the hosting agent. */
 export async function setNodePower(
   deps: AppDeps,
@@ -721,6 +756,7 @@ export async function setNodePower(
 ): Promise<{ id: string; status: NodeStatus }> {
   await ensureNodeConsoleAllocation(deps, nodeId);
   const node = await getNode(deps.db, nodeId);
+  if (action === 'start' || action === 'reload') await ensureNodeImages(deps, node);
   const spec = await buildAgentSpec(deps, node);
 
   if (action === 'start' || action === 'reload') {

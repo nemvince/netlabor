@@ -12,7 +12,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { Field, Input, Select } from '../../components/field.tsx';
 import { Notice } from '../../components/notice.tsx';
-import { Loading } from '../../components/page.tsx';
+import { Loading, Spinner } from '../../components/page.tsx';
 import { Table, TBody, Td, THead, Th, Tr } from '../../components/table.tsx';
 import { client, orpc } from '../../lib/api.ts';
 import { messageOf } from '../../lib/errors.ts';
@@ -168,6 +168,7 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
       : (groups.data ?? []).map((group) => ({ id: group.id, label: group.name }));
 
   const pending = create.isPending || remove.isPending || changeRole.isPending;
+  const linkPending = createLink.isPending || revokeLink.isPending;
 
   return (
     <div className="flex flex-col gap-4">
@@ -205,7 +206,13 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
             variant="default"
             size="xs"
           >
-            {createLink.isPending ? 'Creating…' : 'Create link'}
+            {createLink.isPending ? (
+              <>
+                <Spinner size={11} /> Creating…
+              </>
+            ) : (
+              'Create link'
+            )}
           </Button>
         </div>
         {createdLink ? (
@@ -235,13 +242,21 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
                 </span>
                 <Button
                   type="button"
-                  disabled={revokeLink.isPending}
+                  disabled={linkPending}
                   onClick={() => revokeLink.mutate(link.id)}
                   className="ml-auto"
                   variant="ghost"
                   size="xs"
                 >
-                  <Trash2 size={12} aria-hidden /> Revoke
+                  {revokeLink.isPending ? (
+                    <>
+                      <Spinner size={11} /> Revoking…
+                    </>
+                  ) : (
+                    <>
+                      <Trash2 size={12} aria-hidden /> Revoke
+                    </>
+                  )}
                 </Button>
               </li>
             ))}
@@ -304,8 +319,19 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
                     variant="ghost"
                     size="xs"
                   >
-                    <Trash2 size={13} aria-hidden /> Remove
+                    {remove.isPending ? (
+                      <>
+                        <Spinner size={11} /> Removing…
+                      </>
+                    ) : (
+                      <>
+                        <Trash2 size={13} aria-hidden /> Remove
+                      </>
+                    )}
                   </Button>
+                  {changeRole.isPending && changeRole.variables?.subjectId === grant.subjectId ? (
+                    <Spinner size={12} />
+                  ) : null}
                 </Td>
               </Tr>
             ))}
@@ -367,7 +393,13 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
         </div>
         <div className="flex items-center justify-end gap-2">
           <Button type="submit" disabled={pending} variant="default" size="xs">
-            {create.isPending ? 'Granting…' : 'Add grant'}
+            {create.isPending ? (
+              <>
+                <Spinner size={11} /> Granting…
+              </>
+            ) : (
+              'Add grant'
+            )}
           </Button>
         </div>
       </form>

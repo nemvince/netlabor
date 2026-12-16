@@ -1,4 +1,4 @@
-import type { GroupRow } from '@netlabor/contract';
+import type { DirectoryUser, GroupRow } from '@netlabor/contract';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   PencilIcon as Pencil,
@@ -60,7 +60,7 @@ export function GroupsPage() {
         the group a project role.
       </p>
 
-      <Section title="Your groups">
+      <Section title="All groups">
         {groups.isPending ? (
           <Loading label="Reading groups…" />
         ) : groups.isError ? (
@@ -108,7 +108,10 @@ export function GroupsPage() {
                           type="button"
                           variant="ghost"
                           size="xs"
-                          onClick={() => setDeleting(group)}
+                          onClick={() => {
+                            remove.reset();
+                            setDeleting(group);
+                          }}
                         >
                           <Trash size={12} aria-hidden /> Delete
                         </Button>
@@ -131,7 +134,10 @@ export function GroupsPage() {
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => {
-          if (!open) setDeleting(null);
+          if (!open) {
+            setDeleting(null);
+            remove.reset();
+          }
         }}
         title={deleting ? `Delete ${deleting.name}?` : 'Delete group?'}
         description="Project grants to this group stop applying immediately."
@@ -151,6 +157,7 @@ function GroupDialog({ group, onClose }: { group: GroupRow | null; onClose: () =
   const [description, setDescription] = useState(group?.description ?? '');
   const [search, setSearch] = useState('');
   const [memberIds, setMemberIds] = useState<string[]>([]);
+  const [knownUsers, setKnownUsers] = useState<Record<string, DirectoryUser>>({});
   const [error, setError] = useState<string | null>(null);
   const members = useQuery({
     ...orpc.groups.members.queryOptions({ input: { id: group?.id ?? '' } }),
@@ -165,8 +172,23 @@ function GroupDialog({ group, onClose }: { group: GroupRow | null; onClose: () =
   });
 
   useEffect(() => {
-    if (group && members.data) setMemberIds(members.data.map((member) => member.id));
+    if (!group || !members.data) return;
+    setMemberIds(members.data.map((member) => member.id));
+    setKnownUsers((previous) => {
+      const next = { ...previous };
+      for (const member of members.data) next[member.id] = member;
+      return next;
+    });
   }, [group, members.data]);
+
+  useEffect(() => {
+    if (!directory.data) return;
+    setKnownUsers((previous) => {
+      const next = { ...previous };
+      for (const user of directory.data) next[user.id] = user;
+      return next;
+    });
+  }, [directory.data]);
 
   const create = useMutation({
     ...orpc.groups.create.mutationOptions(),
@@ -185,11 +207,16 @@ function GroupDialog({ group, onClose }: { group: GroupRow | null; onClose: () =
     onError: (mutationError) => setError(messageOf(mutationError)),
   });
 
-  const known = new Map(
-    [...(members.data ?? []), ...(directory.data ?? [])].map((user) => [user.id, user]),
-  );
   const candidates = (directory.data ?? []).filter((user) => !memberIds.includes(user.id));
   const pending = create.isPending || update.isPending;
+  // Saving before the existing roster loads would send an empty memberIds and
+  // wipe the group's membership.
+  const membersReady = group === null || members.isSuccess;
+
+  function addMember(user: DirectoryUser) {
+    setKnownUsers((previous) => ({ ...previous, [user.id]: user }));
+    setMemberIds((current) => (current.includes(user.id) ? current : [...current, user.id]));
+  }
 
   function save() {
     setError(null);
@@ -237,83 +264,93 @@ function GroupDialog({ group, onClose }: { group: GroupRow | null; onClose: () =
           />
         </Field>
 
-        {group ? (
-          <div
-            className="flex flex-col gap-2 border-t pt-3"
-            style={{ borderColor: 'var(--color-rule)' }}
-          >
-            <div className="nb-rule-label">members</div>
-            {members.isPending ? (
-              <Loading label="Reading members…" />
-            ) : memberIds.length === 0 ? (
-              <p className="text-[11px]" style={{ color: 'var(--color-ink-dim)' }}>
-                No members yet.
-              </p>
-            ) : (
-              <ul className="flex flex-wrap gap-1.5">
-                {memberIds.map((id) => {
-                  const user = known.get(id);
-                  return (
-                    <li
-                      key={id}
-                      className="flex items-center gap-1 rounded-sm border px-2 py-0.5 text-[11px]"
-                      style={{ borderColor: 'var(--color-rule)' }}
-                    >
-                      {user?.displayName ?? user?.username ?? id}
-                      <button
-                        type="button"
-                        aria-label={`Remove ${user?.username ?? id}`}
-                        onClick={() =>
-                          setMemberIds((current) => current.filter((entry) => entry !== id))
-                        }
+        <div
+          className="flex flex-col gap-2 border-t pt-3"
+          style={{ borderColor: 'var(--color-rule)' }}
+        >
+          <div className="nb-rule-label">members</div>
+          {group && members.isPending ? (
+            <Loading label="Reading members…" />
+          ) : group && members.isError ? (
+            <Notice tone="error">{messageOf(members.error)}</Notice>
+          ) : (
+            <>
+              {memberIds.length === 0 ? (
+                <p className="text-[11px]" style={{ color: 'var(--color-ink-dim)' }}>
+                  {group ? 'No members yet.' : 'You are added automatically as the owner.'}
+                </p>
+              ) : (
+                <ul className="flex flex-wrap gap-1.5">
+                  {memberIds.map((id) => {
+                    const user = knownUsers[id];
+                    return (
+                      <li
+                        key={id}
+                        className="flex items-center gap-1 rounded-sm border px-2 py-0.5 text-[11px]"
+                        style={{ borderColor: 'var(--color-rule)' }}
                       >
-                        <X size={10} aria-hidden />
-                      </button>
+                        {user?.displayName ?? user?.username ?? id}
+                        <button
+                          type="button"
+                          aria-label={`Remove ${user?.username ?? id}`}
+                          onClick={() =>
+                            setMemberIds((current) => current.filter((entry) => entry !== id))
+                          }
+                        >
+                          <X size={10} aria-hidden />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              <Field label={group ? 'Find people' : 'Invite people'} htmlFor="group-member-search">
+                <Input
+                  id="group-member-search"
+                  value={search}
+                  placeholder="name or username"
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+              </Field>
+              {directory.isPending ? (
+                <Loading label="Searching people…" />
+              ) : directory.isError ? (
+                <Notice tone="error">{messageOf(directory.error)}</Notice>
+              ) : candidates.length > 0 ? (
+                <ul className="flex max-h-36 flex-col gap-1 overflow-y-auto">
+                  {candidates.map((user) => (
+                    <li key={user.id} className="flex items-center gap-2 text-[12px]">
+                      <span className="min-w-0 truncate">
+                        {user.displayName
+                          ? `${user.displayName} (${user.username})`
+                          : user.username}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        className="ml-auto"
+                        onClick={() => addMember(user)}
+                      >
+                        <Plus size={11} aria-hidden /> Add
+                      </Button>
                     </li>
-                  );
-                })}
-              </ul>
-            )}
-            <Field label="Find people" htmlFor="group-member-search">
-              <Input
-                id="group-member-search"
-                value={search}
-                placeholder="name or username"
-                onChange={(event) => setSearch(event.target.value)}
-              />
-            </Field>
-            {candidates.length > 0 ? (
-              <ul className="flex max-h-36 flex-col gap-1 overflow-y-auto">
-                {candidates.map((user) => (
-                  <li key={user.id} className="flex items-center gap-2 text-[12px]">
-                    <span className="min-w-0 truncate">
-                      {user.displayName ? `${user.displayName} (${user.username})` : user.username}
-                    </span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      className="ml-auto"
-                      onClick={() => setMemberIds((current) => [...current, user.id])}
-                    >
-                      <Plus size={11} aria-hidden /> Add
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-[11px]" style={{ color: 'var(--color-ink-faint)' }}>
-                No matching people.
-              </p>
-            )}
-          </div>
-        ) : null}
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-[11px]" style={{ color: 'var(--color-ink-faint)' }}>
+                  No matching people.
+                </p>
+              )}
+            </>
+          )}
+        </div>
 
         <DialogFooter>
           <Button type="button" variant="ghost" size="sm" onClick={onClose} disabled={pending}>
             Cancel
           </Button>
-          <Button type="button" size="sm" onClick={save} disabled={pending}>
+          <Button type="button" size="sm" onClick={save} disabled={pending || !membersReady}>
             {pending ? 'Saving…' : group ? 'Save group' : 'Create group'}
           </Button>
         </DialogFooter>

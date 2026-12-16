@@ -317,7 +317,13 @@ export function ProjectTopBar({
                   onSelect={onToggleLock}
                   disabled={busy !== null}
                 >
-                  {project.locked ? 'Unlock topology' : 'Lock topology'}
+                  {busy === 'lock'
+                    ? project.locked
+                      ? 'Unlocking…'
+                      : 'Locking…'
+                    : project.locked
+                      ? 'Unlock topology'
+                      : 'Lock topology'}
                 </MenuItem>
               ) : null}
               {canFault ? (
