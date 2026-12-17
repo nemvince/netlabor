@@ -12,6 +12,7 @@ declare module '@novnc/novnc' {
     );
     background: string;
     clipViewport: boolean;
+    dragViewport: boolean;
     scaleViewport: boolean;
     resizeSession: boolean;
     viewOnly: boolean;
@@ -23,7 +24,8 @@ declare module '@novnc/novnc' {
     disconnect(): void;
     sendCredentials(credentials: { username?: string; password?: string; target?: string }): void;
     sendCtrlAltDel(): void;
-    focus(): void;
+    sendKey(keysym: number, code: string, down?: boolean): void;
+    focus(options?: FocusOptions): void;
     blur(): void;
     machineShutdown(): void;
     machineReboot(): void;

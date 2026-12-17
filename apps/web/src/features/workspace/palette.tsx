@@ -1,5 +1,5 @@
 import type { AgentCapabilities, ImageRow, TemplateRow } from '@netlabor/contract';
-import { ImageIcon as ImageOff, PlugIcon as Plug, StarIcon as Star } from '@phosphor-icons/react';
+import { StarIcon as Star } from '@phosphor-icons/react';
 import { useEffect, useMemo, useState } from 'react';
 import { Notice } from '../../components/notice.tsx';
 import { SearchInput } from '../../components/search-input.tsx';
@@ -33,7 +33,7 @@ export function Palette({
 }: {
   templates: TemplateRow[];
   images: ImageRow[] | undefined;
-  computes?: { status: string; capabilities: AgentCapabilities | null }[];
+  computes?: { id?: string; status: string; capabilities: AgentCapabilities | null }[];
   symbols: Map<string, string>;
   isLoading: boolean;
   error: unknown;
@@ -55,6 +55,81 @@ export function Palette({
     );
   }
 
+  const online = useMemo(
+    () => computes?.filter((compute) => compute.status === 'online') ?? [],
+    [computes],
+  );
+
+  /** Whether an online compute advertises the emulator a template needs. */
+  function supports(template: TemplateRow, compute: (typeof online)[number]): boolean {
+    const caps = compute.capabilities;
+    if (!caps) return false;
+    switch (template.nodeType) {
+      case 'qemu':
+        return Boolean(caps.qemu) && caps.qemuKvm;
+      case 'docker':
+        return Boolean(caps.docker);
+      case 'dynamips':
+        return Boolean(caps.dynamips);
+      case 'iou':
+        return Boolean(caps.iou);
+      case 'vpcs':
+        return Boolean(caps.vpcs);
+      case 'nat':
+        return Boolean(caps.natBridge);
+      case 'cloud':
+        return (caps.cloudInterfaces?.length ?? 0) > 0;
+      default:
+        return true;
+    }
+  }
+
+  /** A template the open project cannot create is hidden, not shown disabled. */
+  function creatable(template: TemplateRow): boolean {
+    if (images) {
+      if (missingRequiredImages(template, images).length > 0) return false;
+      const ids = new Set<string>();
+      const disks = template.properties.disks;
+      if (disks && typeof disks === 'object') {
+        for (const value of Object.values(disks as Record<string, unknown>)) {
+          if (value && typeof value === 'object' && 'imageId' in value) {
+            const imageId = value.imageId;
+            if (typeof imageId === 'string' && imageId !== '') ids.add(imageId);
+          }
+        }
+      }
+      for (const key of [
+        'cdromImageId',
+        'biosImageId',
+        'kernelImageId',
+        'initrdImageId',
+        'imageId',
+      ]) {
+        const value = template.properties[key];
+        if (typeof value === 'string' && value !== '') ids.add(value);
+      }
+      if (ids.size > 0 && [...ids].some((id) => !images.some((image) => image.id === id))) {
+        return false;
+      }
+    }
+    if (online.length > 0) {
+      let targets = online;
+      if (template.computeId) {
+        targets = online.filter((c) => c.id === template.computeId);
+        if (targets.length === 0) return false;
+      }
+      if (!targets.some((c) => supports(template, c))) return false;
+    }
+    return true;
+  }
+
+  const availableTemplates = useMemo(
+    () => templates.filter((template) => creatable(template)),
+    // creatable closes over images/computes/online.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [templates, images, computes, online],
+  );
+
   const groups = useMemo(() => {
     const query = search.trim().toLowerCase();
     const matches = (template: TemplateRow) =>
@@ -63,10 +138,10 @@ export function Palette({
       template.category.toLowerCase().includes(query) ||
       template.nodeType.toLowerCase().includes(query);
     const byName = (left: TemplateRow, right: TemplateRow) => left.name.localeCompare(right.name);
-    const pinned = templates
+    const pinned = availableTemplates
       .filter((template) => favorites.includes(template.id) && matches(template))
       .sort(byName);
-    const rest = templates.filter(
+    const rest = availableTemplates.filter(
       (template) => !favorites.includes(template.id) && matches(template),
     );
     const byCategory = new Map<string, TemplateRow[]>();
@@ -83,7 +158,7 @@ export function Palette({
       groups.push({ category, templates: [...list].sort(byName) });
     }
     return groups;
-  }, [templates, search, favorites]);
+  }, [availableTemplates, search, favorites]);
 
   return (
     <aside
@@ -109,7 +184,9 @@ export function Palette({
           <Notice tone="error">The device catalog could not be read.</Notice>
         ) : groups.length === 0 ? (
           <p className="px-1 text-[12px]" style={{ color: 'var(--color-ink-faint)' }}>
-            No template matches the search.
+            {availableTemplates.length === 0
+              ? 'No devices are available on this project right now.'
+              : 'No template matches the search.'}
           </p>
         ) : (
           groups.map((group) => (
@@ -118,38 +195,22 @@ export function Palette({
               <div className="flex flex-col gap-px">
                 {group.templates.map((template) => {
                   const icon = symbols.get(template.symbol);
-                  const missing = images ? missingRequiredImages(template, images) : [];
                   const pinned = favorites.includes(template.id);
-                  // Host-side setup the template needs beyond an image.
-                  const online = computes?.filter((compute) => compute.status === 'online') ?? [];
-                  const hostMissing =
-                    template.nodeType === 'nat'
-                      ? online.length > 0 && !online.some((c) => c.capabilities?.natBridge)
-                        ? 'no compute has a NAT bridge (run scripts/provision-nat-bridge.sh on the agent host)'
-                        : null
-                      : template.nodeType === 'cloud'
-                        ? online.length > 0 &&
-                          !online.some((c) => (c.capabilities?.cloudInterfaces?.length ?? 0) > 0)
-                          ? 'no compute allowlists cloud interfaces (set NB_CLOUD_INTERFACES on the agent)'
-                          : null
-                        : null;
                   return (
                     <div key={template.id} className="flex items-start gap-0.5">
                       <button
                         type="button"
-                        draggable={!disabled && missing.length === 0 && hostMissing === null}
-                        disabled={disabled || missing.length > 0 || hostMissing !== null}
+                        draggable={!disabled}
+                        disabled={disabled}
                         onDragStart={(event) => {
                           event.dataTransfer.setData(TEMPLATE_MIME, template.id);
                           event.dataTransfer.effectAllowed = 'move';
                         }}
                         onDoubleClick={() => onAddAtCenter(template.id)}
                         title={
-                          hostMissing
-                            ? `${template.name} · ${hostMissing}`
-                            : missing.length > 0
-                              ? `${template.name} · missing images: ${missing.join(', ')}`
-                              : `Drag or double-click to add ${template.name}`
+                          disabled
+                            ? `${template.name} · the project is locked`
+                            : `Drag or double-click to add ${template.name}`
                         }
                         className="flex min-h-7 min-w-0 flex-1 items-start gap-2 rounded-[2px] px-1 py-1 text-left text-[12px] leading-[1.3] hover:bg-[var(--color-panel-raised)] disabled:cursor-not-allowed disabled:opacity-50"
                         style={{ color: 'var(--color-ink)' }}
@@ -158,25 +219,6 @@ export function Palette({
                         <span className="line-clamp-2 min-w-0 flex-1 break-words">
                           {template.name}
                         </span>
-                        {missing.length > 0 ? (
-                          <span
-                            className="flex items-center gap-0.5 text-[10px]"
-                            style={{ color: 'var(--color-signal-warn)' }}
-                          >
-                            <ImageOff size={11} aria-hidden />
-                            image
-                          </span>
-                        ) : null}
-                        {hostMissing ? (
-                          <span
-                            className="flex items-center gap-0.5 text-[10px]"
-                            style={{ color: 'var(--color-signal-warn)' }}
-                            title={hostMissing}
-                          >
-                            <Plug size={11} aria-hidden />
-                            setup
-                          </span>
-                        ) : null}
                       </button>
                       <button
                         type="button"
@@ -203,7 +245,7 @@ export function Palette({
         className="border-t px-3 py-1.5 text-[10px]"
         style={{ borderColor: 'var(--color-rule)', color: 'var(--color-ink-faint)' }}
       >
-        {templates.length} templates. Drag one onto the canvas.
+        {availableTemplates.length} templates. Drag one onto the canvas.
       </div>
     </aside>
   );

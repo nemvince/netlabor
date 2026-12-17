@@ -32,3 +32,6 @@ export const migration_0010_group_owners =
 
 export const migration_0011_group_sso_source =
   '-- Keep IdP-mapped groups distinct from self-service groups with the same name.\n-- A user must never be pulled into a group an administrator created (or later\n-- assigned roles to) just because they reserved its name first.\n\nALTER TABLE groups\n  ADD COLUMN IF NOT EXISTS sso_provider_id uuid REFERENCES oidc_providers(id) ON DELETE SET NULL;\n\nCREATE INDEX IF NOT EXISTS groups_sso_provider_idx ON groups(sso_provider_id);\n';
+
+export const migration_0012_network_book =
+  "-- Shared IPv4 network inventory for the network tools: global across projects\n-- and visible to every signed-in user, with an optional comment per network.\n\nCREATE TABLE IF NOT EXISTS saved_networks (\n  id uuid PRIMARY KEY,\n  name text NOT NULL,\n  cidr text NOT NULL UNIQUE,\n  comment text NOT NULL DEFAULT '',\n  created_by uuid REFERENCES users(id) ON DELETE SET NULL,\n  created_at timestamptz NOT NULL DEFAULT now(),\n  updated_at timestamptz NOT NULL DEFAULT now()\n);\n\nCREATE INDEX IF NOT EXISTS saved_networks_created_by_idx ON saved_networks(created_by);\n";

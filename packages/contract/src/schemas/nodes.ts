@@ -384,6 +384,7 @@ export const NodeFileEntry = z.object({
   mtime: Timestamp,
   directory: z.boolean(),
 });
+export type NodeFileEntry = z.infer<typeof NodeFileEntry>;
 
 export const NodeFileReadOutput = z.object({
   path: z.string(),

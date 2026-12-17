@@ -640,7 +640,7 @@ export function ToolsPage() {
     <Page>
       <PageHeader
         title="Network tools"
-        description="Subnet math without leaving the control plane. Everything runs in the browser."
+        description="Subnet math without leaving the control plane. Calculators run in the browser; Networks are shared with every user."
       />
       <div className="mt-4">
         <TabBar

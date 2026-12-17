@@ -90,12 +90,14 @@ const ITEM_CLASS =
 
 function ToolButton({
   label,
+  hint,
   onClick,
   disabled,
   active,
   children,
 }: {
   label: string;
+  hint?: string;
   onClick: () => void;
   disabled?: boolean;
   active?: boolean;
@@ -104,7 +106,7 @@ function ToolButton({
   return (
     <Button
       type="button"
-      title={label}
+      title={disabled && hint ? `${label} — ${hint}` : label}
       aria-label={label}
       aria-pressed={active}
       disabled={disabled}
@@ -201,6 +203,10 @@ export function CanvasToolbar({
 }: CanvasToolbarProps) {
   const multi = selectionCount >= 2;
   const triple = selectionCount >= 3;
+  const editReason = canEdit ? undefined : 'The project is locked or you lack node.update.';
+  const controlReason = canControl
+    ? 'Select at least one node to use this action.'
+    : 'Open the project and you need node.control.';
   const imageInputRef = useRef<HTMLInputElement>(null);
   return (
     <div
@@ -213,22 +219,33 @@ export function CanvasToolbar({
       role="toolbar"
       aria-label="Canvas tools"
     >
-      <ToolButton label="Undo" onClick={onUndo} disabled={!canUndo}>
+      <ToolButton label="Undo" hint="Nothing to undo yet." onClick={onUndo} disabled={!canUndo}>
         <Undo2 size={13} aria-hidden />
       </ToolButton>
-      <ToolButton label="Redo" onClick={onRedo} disabled={!canRedo}>
+      <ToolButton label="Redo" hint="Nothing to redo yet." onClick={onRedo} disabled={!canRedo}>
         <Redo2 size={13} aria-hidden />
       </ToolButton>
       <Separator />
-      <ToolButton label="Copy selected nodes" onClick={onCopy} disabled={!canEdit}>
+      <ToolButton
+        label="Copy selected nodes"
+        hint={editReason}
+        onClick={onCopy}
+        disabled={!canEdit}
+      >
         <Copy size={13} aria-hidden />
       </ToolButton>
-      <ToolButton label="Paste nodes" onClick={onPaste} disabled={!canPaste || !canEdit}>
+      <ToolButton
+        label="Paste nodes"
+        hint={!canEdit ? editReason : 'Copy nodes first.'}
+        onClick={onPaste}
+        disabled={!canPaste || !canEdit}
+      >
         <ClipboardPaste size={13} aria-hidden />
       </ToolButton>
       <Separator />
       <ToolButton
         label={connectMode ? 'Cancel connection (Esc)' : 'Connect nodes (L)'}
+        hint={editReason}
         onClick={onToggleConnect}
         disabled={!canEdit}
         active={connectMode}
@@ -242,7 +259,13 @@ export function CanvasToolbar({
             <Button
               type="button"
               disabled={!canEdit || !multi}
-              title={multi ? 'Align or distribute selection' : 'Select at least two nodes'}
+              title={
+                !canEdit
+                  ? `Align or distribute selection — ${editReason}`
+                  : multi
+                    ? 'Align or distribute selection'
+                    : 'Align or distribute selection — select at least two nodes.'
+              }
               variant="ghost"
               size="xs"
             >
@@ -306,7 +329,11 @@ export function CanvasToolbar({
             <Button
               type="button"
               disabled={!canDraw}
-              title="Insert a drawing annotation"
+              title={
+                canDraw
+                  ? 'Insert a drawing annotation'
+                  : 'Insert a drawing annotation — the project is locked or you lack drawing.write.'
+              }
               variant="ghost"
               size="xs"
             >
@@ -432,6 +459,7 @@ export function CanvasToolbar({
       <Separator />
       <ToolButton
         label="Start selected nodes"
+        hint={nodeSelectionCount === 0 ? 'Select at least one node.' : controlReason}
         onClick={onStartSelected}
         disabled={!canControl || nodeSelectionCount === 0}
       >
@@ -439,6 +467,7 @@ export function CanvasToolbar({
       </ToolButton>
       <ToolButton
         label="Stop selected nodes"
+        hint={nodeSelectionCount === 0 ? 'Select at least one node.' : controlReason}
         onClick={onStopSelected}
         disabled={!canControl || nodeSelectionCount === 0}
       >
@@ -447,6 +476,7 @@ export function CanvasToolbar({
       <Separator />
       <ToolButton
         label="Delete selection"
+        hint={selectionCount === 0 ? 'Select a node, link, or drawing.' : editReason}
         onClick={onDelete}
         disabled={!canEdit || selectionCount === 0}
       >

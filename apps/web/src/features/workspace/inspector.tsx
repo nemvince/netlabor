@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { DrawingRow, LinkRow, NodeRow, ProjectRow, SymbolRow } from '@netlabor/contract';
 import { FloppyDiskIcon as Save } from '@phosphor-icons/react';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -11,6 +12,7 @@ import { Table, TBody, Td, THead, Th, Tr } from '../../components/table.tsx';
 import { useMe } from '../../features/auth/use-me.ts';
 import { formatStamp } from '../../lib/format.ts';
 import { Spinner } from '../../components/page.tsx';
+import { orpc } from '../../lib/api.ts';
 import {
   GroupedPropertyFields,
   PROPERTY_FIELDS,
@@ -40,6 +42,43 @@ const nodeSchema = z.object({
 
 type NodeValues = z.infer<typeof nodeSchema>;
 
+/** Image references a node's properties carry (same keys the agent resolves). */
+function nodeImageIds(properties: Record<string, unknown>): string[] {
+  const ids = new Set<string>();
+  const disks = properties.disks;
+  if (disks && typeof disks === 'object') {
+    for (const value of Object.values(disks as Record<string, unknown>)) {
+      if (value && typeof value === 'object' && 'imageId' in value) {
+        const imageId = value.imageId;
+        if (typeof imageId === 'string' && imageId !== '') ids.add(imageId);
+      }
+    }
+  }
+  for (const key of ['cdromImageId', 'biosImageId', 'kernelImageId', 'initrdImageId', 'imageId']) {
+    const value = properties[key];
+    if (typeof value === 'string' && value !== '') ids.add(value);
+  }
+  return [...ids];
+}
+
+const IMAGE_STATE: Record<string, { tone: 'up' | 'warn' | 'down'; label: string; hint: string }> = {
+  present: {
+    tone: 'up',
+    label: 'present',
+    hint: 'The image is present on this compute and the node can start.',
+  },
+  syncing: {
+    tone: 'warn',
+    label: 'syncing',
+    hint: 'The image is still being replicated to this compute.',
+  },
+  missing: {
+    tone: 'down',
+    label: 'missing',
+    hint: 'The image is not present on this compute; replicate it from Library → Images.',
+  },
+};
+
 interface InspectorProps {
   project: ProjectRow;
   node: NodeRow | null;
@@ -67,6 +106,18 @@ export function Inspector({
   onUpdateDrawing,
 }: InspectorProps) {
   const { can } = useMe();
+  const canReadImages = can('image.read');
+  const canReadComputes = can('compute.read');
+  const images = useQuery({
+    ...orpc.images.list.queryOptions({ input: { limit: 500, offset: 0 } }),
+    enabled: canReadImages,
+    retry: false,
+  });
+  const computes = useQuery({
+    ...orpc.computes.list.queryOptions({ input: {} }),
+    enabled: canReadComputes,
+    retry: false,
+  });
   const [tab, setTab] = useState<NodeTab>('properties');
   const [advanced, setAdvanced] = useState('{}');
   const [advancedError, setAdvancedError] = useState<string | null>(null);
@@ -220,6 +271,30 @@ export function Inspector({
     }
   }
 
+  const compute = node ? computes.data?.find((row) => row.id === node.computeId) : undefined;
+  const nodeImages = node ? nodeImageIds(node.properties) : [];
+  const imageRows = node
+    ? nodeImages.map((imageId) => {
+        const image = images.data?.find((row) => row.id === imageId);
+        const replica = image?.replicas.find((row) => row.computeId === node.computeId);
+        return {
+          id: imageId,
+          name: image?.name ?? 'Unknown image',
+          state: replica?.state ?? 'missing',
+        };
+      })
+    : [];
+  const imageNeeded = node
+    ? node.nodeType === 'qemu' || node.nodeType === 'iou' || node.nodeType === 'dynamips'
+    : false;
+  const saveDisabledReason = projectLocked
+    ? 'The project is locked; unlock it to edit nodes.'
+    : !can('node.update')
+      ? 'Requires the node.update privilege.'
+      : saving !== null
+        ? 'Saving changes…'
+        : undefined;
+
   return (
     <aside
       className="flex h-full min-h-0 flex-col border-l"
@@ -319,11 +394,106 @@ export function Inspector({
                   void form.handleSubmit((values) => saveAll(values))(event);
                 }}
               >
+                <section
+                  className="rounded-[3px] border px-2 py-2"
+                  style={{ borderColor: 'var(--color-rule)' }}
+                  aria-label="Compute allocation and image sync"
+                >
+                  <div className="mb-1.5">
+                    <span className="nb-rule-label">Allocation &amp; image sync</span>
+                  </div>
+                  <div className="flex flex-col gap-2 text-[11px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span style={{ color: 'var(--color-ink-faint)' }}>Compute</span>
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <span className="truncate" title={node.computeId}>
+                          {node.computeName}
+                        </span>
+                        {compute ? (
+                          <Badge
+                            tone={
+                              compute.status === 'online'
+                                ? 'up'
+                                : compute.status === 'error'
+                                  ? 'down'
+                                  : 'neutral'
+                            }
+                            title={
+                              compute.status === 'online'
+                                ? `Online · underlay #${compute.underlayIndex} · ${compute.underlayHost}`
+                                : `Compute is ${compute.status}`
+                            }
+                          >
+                            {compute.status}
+                          </Badge>
+                        ) : computes.isPending && canReadComputes ? (
+                          <Spinner size={10} />
+                        ) : null}
+                      </span>
+                    </div>
+                    {compute ? (
+                      <div className="flex items-center justify-between gap-2">
+                        <span style={{ color: 'var(--color-ink-faint)' }}>Underlay</span>
+                        <span className="tabular truncate" title={`${compute.url} · ${compute.id}`}>
+                          #{compute.underlayIndex} · {compute.underlayHost}
+                        </span>
+                      </div>
+                    ) : null}
+                    <div className="border-t pt-1.5" style={{ borderColor: 'var(--color-rule)' }}>
+                      <div className="mb-1" style={{ color: 'var(--color-ink-faint)' }}>
+                        Images
+                      </div>
+                      {!canReadImages ? (
+                        <p style={{ color: 'var(--color-ink-faint)' }}>
+                          Requires the image.read privilege to show image sync state.
+                        </p>
+                      ) : images.isPending ? (
+                        <p
+                          className="flex items-center gap-1"
+                          style={{ color: 'var(--color-ink-faint)' }}
+                        >
+                          <Spinner size={10} /> Reading image state…
+                        </p>
+                      ) : images.isError ? (
+                        <p style={{ color: 'var(--color-signal-down)' }}>
+                          Image sync state is unavailable.
+                        </p>
+                      ) : imageRows.length === 0 ? (
+                        <p style={{ color: 'var(--color-ink-faint)' }}>
+                          {imageNeeded
+                            ? 'No image selected for this node.'
+                            : 'No image required for this device.'}
+                        </p>
+                      ) : (
+                        <ul className="flex flex-col gap-1">
+                          {imageRows.map((row) => {
+                            const state = IMAGE_STATE[row.state] ?? IMAGE_STATE.missing!;
+                            return (
+                              <li
+                                key={row.id}
+                                className="flex items-center justify-between gap-2"
+                                title={state.hint}
+                              >
+                                <span className="truncate" title={row.id}>
+                                  {row.name}
+                                </span>
+                                <Badge tone={state.tone} title={state.hint}>
+                                  {state.label}
+                                </Badge>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+                </section>
                 <Field label="Name" htmlFor="node-name" error={form.formState.errors.name?.message}>
                   <Input
                     id="node-name"
                     className="py-1 text-[12px]"
                     disabled={!canUpdate}
+                    title={!canUpdate ? saveDisabledReason : undefined}
                     {...form.register('name')}
                   />
                 </Field>
@@ -332,6 +502,7 @@ export function Inspector({
                     id="node-symbol"
                     className="py-1 text-[12px]"
                     disabled={!canUpdate}
+                    title={!canUpdate ? saveDisabledReason : undefined}
                     {...form.register('symbol')}
                   >
                     {symbols.map((symbol) => (
@@ -484,6 +655,7 @@ export function Inspector({
                   <Button
                     type="button"
                     disabled={!canUpdate || saving !== null}
+                    title={!canUpdate || saving !== null ? saveDisabledReason : undefined}
                     onClick={() => {
                       if (saving !== null) return;
                       let parsed: unknown;
@@ -529,6 +701,7 @@ export function Inspector({
                   <Button
                     type="submit"
                     disabled={!canUpdate || saving !== null}
+                    title={!canUpdate || saving !== null ? saveDisabledReason : undefined}
                     className="w-full"
                     variant="default"
                     size="xs"
@@ -556,6 +729,7 @@ export function Inspector({
                     <Button
                       type="button"
                       disabled={!canUpdate || saving !== null}
+                      title={!canUpdate || saving !== null ? saveDisabledReason : undefined}
                       onClick={() => void savePorts()}
                       variant="outline"
                       size="xs"
@@ -647,7 +821,7 @@ export function Inspector({
               </div>
             ) : tab === 'files' ? (
               canFiles ? (
-                <NodeFilesPanel node={node} />
+                <NodeFilesPanel key={node.id} node={node} />
               ) : (
                 <Notice tone="warn">Reading node files requires the node.files privilege.</Notice>
               )

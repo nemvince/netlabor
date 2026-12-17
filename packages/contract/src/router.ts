@@ -17,6 +17,7 @@ import * as computes from './schemas/computes.ts';
 import * as links from './schemas/links.ts';
 import * as marketplace from './schemas/marketplace.ts';
 import * as misc from './schemas/misc.ts';
+import * as networksSchema from './schemas/networks.ts';
 import * as nodes from './schemas/nodes.ts';
 import * as projects from './schemas/projects.ts';
 import * as sharesSchema from './schemas/shares.ts';
@@ -331,6 +332,23 @@ const pools = {
     .input(computes.PoolInput.extend({ id: Id }))
     .output(computes.PoolRow),
   delete: proc('Delete a compute pool', authz({ mode: 'any', privilege: 'compute.write' }))
+    .input(z.object({ id: Id }))
+    .output(Ok),
+};
+
+/* ---------------------------------------------------------------- networks --- */
+
+const networks = {
+  list: proc('List shared IPv4 networks', SESSION)
+    .input(noInput)
+    .output(z.array(networksSchema.SavedNetworkRow)),
+  create: proc('Save a shared IPv4 network', SESSION)
+    .input(networksSchema.SavedNetworkCreateInput)
+    .output(networksSchema.SavedNetworkRow),
+  update: proc('Update a shared IPv4 network', SESSION)
+    .input(networksSchema.SavedNetworkUpdateInput)
+    .output(networksSchema.SavedNetworkRow),
+  delete: proc('Delete a shared IPv4 network', SESSION)
     .input(z.object({ id: Id }))
     .output(Ok),
 };
@@ -1225,6 +1243,7 @@ export const router = {
   audit,
   computes: computesRouter,
   pools,
+  networks,
   images,
   uploads,
   templates,

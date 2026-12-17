@@ -15,6 +15,7 @@ import {
   migration_0009_auth_lookup_indexes,
   migration_0010_group_owners,
   migration_0011_group_sso_source,
+  migration_0012_network_book,
 } from './migrations.generated.ts';
 
 export interface Migration {
@@ -34,4 +35,5 @@ export const MIGRATIONS: Migration[] = [
   { version: '0009_auth_lookup_indexes.sql', sql: migration_0009_auth_lookup_indexes },
   { version: '0010_group_owners.sql', sql: migration_0010_group_owners },
   { version: '0011_group_sso_source.sql', sql: migration_0011_group_sso_source },
+  { version: '0012_network_book.sql', sql: migration_0012_network_book },
 ];

@@ -7,6 +7,7 @@ import {
   DownloadSimpleIcon as Download,
   EyeIcon as Eye,
   FolderOpenIcon as FolderOpen,
+  KeyboardIcon as Keyboard,
   SquaresFourIcon as LayoutTemplate,
   LockIcon as Lock,
   DotsThreeIcon as MoreHorizontal,
@@ -87,6 +88,7 @@ export function ProjectTopBar({
   onOpenFiles,
   onOpenTemplates,
   onOpenNetworkTool,
+  onOpenShortcuts,
   onExport,
   onDuplicate,
   paletteOpen,
@@ -118,6 +120,7 @@ export function ProjectTopBar({
   onOpenFiles: () => void;
   onOpenTemplates: () => void;
   onOpenNetworkTool: (tool: ToolTab) => void;
+  onOpenShortcuts: () => void;
   onExport: () => void;
   onDuplicate: () => void;
   paletteOpen: boolean;
@@ -176,7 +179,15 @@ export function ProjectTopBar({
         type="button"
         disabled={!opened || busy !== null || nodeCount === 0}
         onClick={onStartAll}
-        title="Start every stopped node"
+        title={
+          !opened
+            ? 'Open the project before starting nodes.'
+            : busy !== null
+              ? 'Another action is running.'
+              : nodeCount === 0
+                ? 'Add a node first.'
+                : 'Start every stopped node'
+        }
         aria-label="Start all"
         variant="outline"
         size="xs"
@@ -188,7 +199,15 @@ export function ProjectTopBar({
         type="button"
         disabled={!opened || busy !== null || nodeCount === 0}
         onClick={onStopAll}
-        title="Stop every running node"
+        title={
+          !opened
+            ? 'Open the project before stopping nodes.'
+            : busy !== null
+              ? 'Another action is running.'
+              : nodeCount === 0
+                ? 'Add a node first.'
+                : 'Stop every running node'
+        }
         aria-label="Stop all"
         variant="outline"
         size="xs"
@@ -336,6 +355,13 @@ export function ProjectTopBar({
                   Settings…
                 </MenuItem>
               ) : null}
+              <DropdownMenuSeparator
+                className="my-1 h-px"
+                style={{ background: 'var(--color-rule)' }}
+              />
+              <MenuItem icon={<Keyboard size={13} />} onSelect={onOpenShortcuts}>
+                Keyboard shortcuts <span style={{ color: 'var(--color-ink-faint)' }}>?</span>
+              </MenuItem>
               <DropdownMenuSeparator
                 className="my-1 h-px"
                 style={{ background: 'var(--color-rule)' }}

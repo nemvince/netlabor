@@ -11,6 +11,7 @@ import { faultRoutes } from './routes/faults.ts';
 import { imageRoutes } from './routes/images.ts';
 import { linkRoutes } from './routes/links.ts';
 import { marketplaceRoutes } from './routes/marketplace.ts';
+import { networkRoutes } from './routes/networks.ts';
 import { nodeRoutes } from './routes/nodes.ts';
 import { packetRoutes } from './routes/packet.ts';
 import { projectRoutes } from './routes/projects.ts';
@@ -43,6 +44,7 @@ export function createAppRouter(deps: AppDeps) {
     auth: authRoutes(os),
     ...computeRoutes(os),
     ...projectRoutes(os, deps, jobs),
+    ...networkRoutes(os),
     ...nodeRoutes(os),
     ...linkRoutes(os, deps),
     ...drawingRoutes(os, deps),

@@ -30,6 +30,7 @@ import { ConnectPortMenu } from './connect-port-menu.tsx';
 import { FaultsDialog } from './faults-dialog.tsx';
 import { applyHistory } from './history.ts';
 import { Inspector } from './inspector.tsx';
+import { KeyboardShortcutsDialog } from './keyboard-shortcuts-dialog.tsx';
 import { type LinkContextAction, LinkContextMenu } from './link-context-menu.tsx';
 import { LinkDialog } from './link-dialog.tsx';
 import { type ContextAction, NodeContextMenu } from './node-context-menu.tsx';
@@ -264,6 +265,7 @@ function WorkspaceBody({ projectId, project }: { projectId: string; project: Pro
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [filesOpen, setFilesOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [markerFlashes, setMarkerFlashes] = useState<Record<string, MarkerFlash>>({});
   const [contextMenu, setContextMenu] = useState<{
     node: NodeRow;
@@ -1229,7 +1231,7 @@ function WorkspaceBody({ projectId, project }: { projectId: string; project: Pro
       );
     }
     function onKeyDown(event: KeyboardEvent) {
-      if (typing(event.target)) return;
+      if (typing(event.target) || shortcutsOpen) return;
       const mod = event.ctrlKey || event.metaKey;
       if ((event.key === 'Delete' || event.key === 'Backspace') && totalSelected > 0) {
         event.preventDefault();
@@ -1244,6 +1246,9 @@ function WorkspaceBody({ projectId, project }: { projectId: string; project: Pro
         } else if (plain === 'p') {
           event.preventDefault();
           setPaletteOpen(!paletteOpen);
+        } else if (event.key === '?') {
+          event.preventDefault();
+          setShortcutsOpen(true);
         }
         return;
       }
@@ -1361,6 +1366,7 @@ function WorkspaceBody({ projectId, project }: { projectId: string; project: Pro
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenFiles={() => setFilesOpen(true)}
         onOpenTemplates={() => setTemplatesOpen(true)}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
         onOpenNetworkTool={(tool) =>
           openToolTab(
             projectId,
@@ -1633,6 +1639,8 @@ function WorkspaceBody({ projectId, project }: { projectId: string; project: Pro
       {templatesOpen ? (
         <ProjectTemplatesDialog project={project} onOpenChange={setTemplatesOpen} />
       ) : null}
+
+      <KeyboardShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
 
       {duplicateOpen ? (
         <DuplicateProjectDialog
