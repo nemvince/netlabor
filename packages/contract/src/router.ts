@@ -831,6 +831,17 @@ const nodesRouter = {
     )
       .input(z.object({ nodeId: Id, path: z.string().min(1) }))
       .output(Ok),
+    saveConfig: proc(
+      'Save a running device configuration into node files',
+      authz({
+        mode: 'any',
+        privilege: 'node.files',
+        also: ['node.console'],
+        project: 'node',
+      }),
+    )
+      .input(nodes.NodeSaveConfigInput)
+      .output(nodes.NodeFileReadOutput),
     download: proc(
       'Download a node file',
       authz({ mode: 'any', privilege: 'node.files', project: 'node' }),

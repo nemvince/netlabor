@@ -355,7 +355,7 @@ function PortsMappingEditor({
                   <Input
                     aria-label={`Port ${index + 1} UDP endpoint`}
                     className="py-1 text-[11px]"
-                    placeholder="10.0.0.1:5000"
+                    placeholder="5000:10.0.0.1:5000"
                     disabled={disabled}
                     value={typeof row.udp === 'string' ? row.udp : ''}
                     onChange={(event) =>
@@ -782,7 +782,7 @@ export const PROPERTY_FIELDS: Partial<Record<NodeType, PropertyField[]>> = {
       label: 'Ports',
       kind: 'ports',
       portsKind: 'cloud',
-      hint: 'ethernet and tap ports bind a host interface; udp ports tunnel to a remote endpoint.',
+      hint: 'ethernet and tap ports bind a host interface; udp ports tunnel to localPort:remoteHost:remotePort (or remoteHost:remotePort for the same port locally).',
     },
     { key: 'remoteConsoleHost', label: 'Remote console host', kind: 'text' },
     { key: 'remoteConsolePort', label: 'Remote console port', kind: 'number' },

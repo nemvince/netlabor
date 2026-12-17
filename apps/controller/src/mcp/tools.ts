@@ -60,6 +60,7 @@ export const MCP_TOOL_PROCEDURES: Record<string, string> = {
   fault_clear: 'faults.clear',
   fault_list: 'faults.list',
   console_exec: 'nodes.console.exec',
+  node_save_config: 'nodes.files.saveConfig',
   console_reset: 'nodes.resetConsole',
 };
 

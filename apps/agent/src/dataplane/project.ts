@@ -149,7 +149,7 @@ export async function ensureProject(
   }
 
   await enableIpForwarding();
-  await installNftRules(config.underlayInterface);
+  await installNftRules(config.underlayInterface, [...registry.cloudUdpPorts.keys()]);
 
   const markerPort = markerPortFromController;
   const ubridge = await startUbridge({

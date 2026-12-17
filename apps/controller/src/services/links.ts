@@ -601,6 +601,7 @@ export async function setFilters(
   ]);
   if (link.status === 'active' || link.status === 'suspended') {
     const nodeA = await getNode(deps.db, link.nodeAId);
+    const nodeB = await getNode(deps.db, link.nodeBId);
     const spec = buildSpec(
       { ...link, filters },
       await endpointsForExisting(deps, link),
@@ -608,9 +609,13 @@ export async function setFilters(
       null,
       [],
     );
-    await deps.agents.call(nodeA.computeId, (agent) =>
-      agent.applyFilters({ spec, filters: filters as Record<string, unknown> }),
-    );
+    // A cross-compute link has a dataplane (and possibly a different relay
+    // filter set) on both computes; update every distinct compute.
+    for (const computeId of new Set([nodeA.computeId, nodeB.computeId])) {
+      await deps.agents.call(computeId, (agent) =>
+        agent.applyFilters({ spec, filters: filters as Record<string, unknown> }),
+      );
+    }
   }
   await deps.events.publish({
     type: 'link.updated',

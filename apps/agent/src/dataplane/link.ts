@@ -142,6 +142,7 @@ export async function createLink(deps: LinkDeps, spec: AgentLinkSpec): Promise<A
   const names = linkObjects(spec.linkId);
   const bridge = names.bridge;
   const anchors: string[] = [];
+  let relayTap: string | null = null;
   const udpPorts: number[] = [];
 
   if (spec.mode === 'kernel') {
@@ -236,6 +237,7 @@ export async function createLink(deps: LinkDeps, spec: AgentLinkSpec): Promise<A
           context: `link ${spec.linkId} relay tap NIO`,
         });
         anchors.push(endpoint.anchor.name);
+        relayTap = names.relayTap;
         continue;
       }
       if (endpoint.udp) {
@@ -262,7 +264,10 @@ export async function createLink(deps: LinkDeps, spec: AgentLinkSpec): Promise<A
       allow: [/already running/i],
       context: `link ${spec.linkId} start`,
     });
-    await applyRelayFilters(deps, spec);
+    await applyRelayFilters(deps, spec, [
+      ...anchors,
+      ...(relayTap !== null ? [relayTap] : []),
+    ]);
     await applyRelayMarkers(deps, spec);
   }
 
@@ -273,6 +278,7 @@ export async function createLink(deps: LinkDeps, spec: AgentLinkSpec): Promise<A
     mode: spec.mode,
     bridgeName: bridge,
     anchors,
+    relayTap,
     udpPorts,
     message: null,
   };
@@ -289,6 +295,16 @@ export async function deleteLinkDataplane(
   const netns = project?.netns;
   const names = linkObjects(linkId);
   const client = ubridgeClientFor(deps.registry, projectId);
+  const runtime = project?.links.get(linkId);
+  if (client && runtime) {
+    const interfaces = new Set([
+      ...runtime.anchors,
+      ...(runtime.relayTap !== null ? [runtime.relayTap] : []),
+    ]);
+    for (const iface of interfaces) {
+      await client.send(`tc reset ${iface}`).catch(() => undefined);
+    }
+  }
   if (client) {
     const context = `link ${linkId} cleanup`;
     await deleteUbridge(client, `bridge stop_capture ${names.bridge}`, context);
@@ -349,7 +365,7 @@ function filterNumber(filters: Record<string, unknown>, key: string): number | n
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-/** One netem arg list for every filter; tc accepts them in a single qdisc. */
+/** One netem arg list for every netem filter; tc accepts them in a single qdisc. */
 export function netemArgs(filters: Record<string, unknown>): string[] {
   const delay = filterNumber(filters, 'delayMs');
   const jitter = filterNumber(filters, 'jitterMs');
@@ -363,8 +379,46 @@ export function netemArgs(filters: Record<string, unknown>): string[] {
   }
   if (loss !== null && loss > 0) args.push('loss', `${loss}%`);
   if (corrupt !== null && corrupt > 0) args.push('corrupt', `${corrupt}%`);
-  if (rate !== null && rate > 0) args.push('rate', `${rate}kbit`);
+  if (rate !== null && rate > 0) args.push('rate', `${Math.trunc(rate)}kbit`);
   return args;
+}
+
+/** Frequency drop N means one in N packets; -1 drops every packet. */
+export function frequencyDropCount(filters: Record<string, unknown>): number | null {
+  const frequency = filterNumber(filters, 'frequencyDrop');
+  if (frequency === null || frequency === 0) return null;
+  if (frequency < 0) return 1;
+  return Math.trunc(frequency);
+}
+
+function quoteHypervisorArg(value: string): string {
+  return `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`;
+}
+
+/** Kernel-dataplane cls_bpf/nth-drop commands, replayed on each endpoint interface. */
+export function kernelFilterCommands(
+  iface: string,
+  filters: Record<string, unknown>,
+): string[] {
+  const commands: string[] = [];
+  const bpf = typeof filters.bpf === 'string' ? filters.bpf.trim() : '';
+  if (bpf !== '') commands.push(`tc bpf_drop add ${iface} 10 ${quoteHypervisorArg(bpf)}`);
+  const frequency = frequencyDropCount(filters);
+  if (frequency !== null) commands.push(`tc nth_drop ${iface} ${frequency}`);
+  return commands;
+}
+
+/** Relay links keep delay/loss/BPF in ubridge; tc supplies the rate cap. */
+export function relayRateCommands(
+  iface: string,
+  filters: Record<string, unknown>,
+): string[] {
+  const commands = [`tc reset ${iface}`];
+  const rate = filterNumber(filters, 'rateKbps');
+  if (rate !== null && rate > 0) {
+    commands.push(`tc netem set ${iface} rate ${Math.trunc(rate)}kbit`);
+  }
+  return commands;
 }
 
 async function applyKernelFilters(
@@ -373,17 +427,29 @@ async function applyKernelFilters(
   anchors: string[],
 ): Promise<void> {
   const netns = await netnsOf(deps, spec.projectId);
-  // One netem qdisc carrying every parameter; sequential `change` calls would
-  // drop previously set parameters and fail when no qdisc exists yet.
-  const args = netemArgs(spec.filters ?? {});
+  const client = await ubridge(deps, spec.projectId);
+  const filters = spec.filters ?? {};
+  const netem = netemArgs(filters);
   for (const anchor of anchors) {
-    await runInNetns(netns, ['tc', 'qdisc', 'del', 'dev', anchor, 'root'], { allowFailure: true });
-    if (args.length === 0) continue;
-    await runInNetns(netns, ['tc', 'qdisc', 'add', 'dev', anchor, 'root', 'netem', ...args]);
+    await sendUbridge(client, `tc reset ${anchor}`, {
+      context: `link ${spec.linkId} kernel reset`,
+    });
+    if (netem.length > 0) {
+      await runInNetns(netns, ['tc', 'qdisc', 'add', 'dev', anchor, 'root', 'netem', ...netem]);
+    }
+    for (const command of kernelFilterCommands(anchor, filters)) {
+      await sendUbridge(client, command, {
+        context: `link ${spec.linkId} kernel filter`,
+      });
+    }
   }
 }
 
-async function applyRelayFilters(deps: LinkDeps, spec: AgentLinkSpec): Promise<void> {
+async function applyRelayFilters(
+  deps: LinkDeps,
+  spec: AgentLinkSpec,
+  kernelInterfaces: string[],
+): Promise<void> {
   const client = await ubridge(deps, spec.projectId);
   const bridge = linkObjects(spec.linkId).bridge;
   await client.send(`bridge reset_packet_filters ${bridge}`).catch(() => undefined);
@@ -418,6 +484,20 @@ async function applyRelayFilters(deps: LinkDeps, spec: AgentLinkSpec): Promise<v
       .send(`bridge add_packet_filter ${bridge} bpf bpf ${filters.bpf}`)
       .catch(() => undefined);
   }
+  const rate = filterNumber(filters, 'rateKbps') ?? 0;
+  if (rate > 0 && kernelInterfaces.length === 0) {
+    throw new AppError(
+      'CAPABILITY_UNSUPPORTED',
+      'bandwidth limits need a TAP or veth endpoint on the link; UDP-only emulator links cannot be rate-limited',
+    );
+  }
+  for (const iface of kernelInterfaces) {
+    for (const command of relayRateCommands(iface, filters)) {
+      await sendUbridge(client, command, {
+        context: `link ${spec.linkId} relay rate`,
+      });
+    }
+  }
 }
 
 export async function applyFilters(deps: LinkDeps, spec: AgentLinkSpec): Promise<void> {
@@ -428,7 +508,10 @@ export async function applyFilters(deps: LinkDeps, spec: AgentLinkSpec): Promise
     await applyKernelFilters(deps, spec, runtime.anchors);
     return;
   }
-  await applyRelayFilters(deps, spec);
+  await applyRelayFilters(deps, spec, [
+    ...runtime.anchors,
+    ...(runtime.relayTap !== null ? [runtime.relayTap] : []),
+  ]);
 }
 
 /* --------------------------------------------------------------- markers --- */

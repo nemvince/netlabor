@@ -81,9 +81,13 @@ kernel-mode links are unavailable; relays still work.
 
 ## Filters
 
-`links.filters.set` and `links.filters.clear` attach tc/netem-style impairments to a link: delay,
-jitter, loss, corruption, duplication, and bandwidth limits. Filters apply to the link's interface
-inside the namespace and survive a node stop/start for the same link row. Clearing removes the qdisc.
+`links.filters.set` and `links.filters.clear` attach impairments to a link: delay, jitter, loss,
+corruption, frequency drop, BPF match drops, and bandwidth limits. Kernel links run netem and
+cls_bpf/nth-drop on both endpoint interfaces; relay links keep delay/loss/corruption/frequency/BPF
+in ubridge and add tc netem rate shaping on each kernel interface. Filters survive a node stop/start
+for the same link row; clearing resets the qdisc and filters. A relay link with only UDP emulator
+endpoints (no TAP or veth interface) cannot apply a bandwidth cap and returns
+`CAPABILITY_UNSUPPORTED`.
 
 Filters are visible in the link dialog and on the link's context menu. A filtered link keeps its
 status; the impairment is reported in the link's metadata rather than by changing its state.

@@ -38,7 +38,7 @@ function readMeta(procedure: unknown): { authz: AuthzMeta } | null {
 }
 
 const MUTATING_SEGMENT =
-  /^(create|update|delete|set|setPrivileges|start|stop|suspend|reload|reset|resetConsole|lock|unlock|open|close|duplicate|import|export|apply|inject|clear|revoke|rotate|rotateToken|prune|sync|write|restore|isolate|unisolate|cancel|complete|pull|ensure|exec)$/;
+  /^(create|update|delete|set|setPrivileges|start|stop|suspend|reload|reset|resetConsole|lock|unlock|open|close|duplicate|import|export|apply|inject|clear|revoke|rotate|rotateToken|prune|sync|write|restore|isolate|unisolate|cancel|complete|pull|ensure|exec|saveConfig)$/;
 
 function isMutation(path: readonly string[]): boolean {
   const last = path[path.length - 1] ?? '';

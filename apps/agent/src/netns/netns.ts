@@ -117,7 +117,16 @@ export async function pruneStaleLinks(
 const NFT_TABLE = 'netlabor';
 
 /** Install (idempotently) the forward policy and per-project source drops. */
-export async function installNftRules(underlayInterface: string): Promise<void> {
+function normalizeCloudUdpPorts(ports: number[]): number[] {
+  return [...new Set(ports.filter((port) => Number.isInteger(port) && port > 0 && port < 65536))].sort(
+    (a, b) => a - b,
+  );
+}
+
+export async function installNftRules(
+  underlayInterface: string,
+  cloudUdpPorts: number[] = [],
+): Promise<void> {
   await run(['nft', 'list', 'table', 'inet', NFT_TABLE], { allowFailure: true }).then(
     async (result) => {
       if (result.code !== 0) {
@@ -138,6 +147,7 @@ export async function installNftRules(underlayInterface: string): Promise<void> 
     ],
     { allowFailure: true },
   );
+  const ports = normalizeCloudUdpPorts(cloudUdpPorts);
   const rules = [
     `ct state established,related accept`,
     `iifname "nt*" accept`,
@@ -146,6 +156,10 @@ export async function installNftRules(underlayInterface: string): Promise<void> 
     `iifname != "nbp*" oifname != "nbp*" accept`,
     `iifname "${underlayInterface}" oifname "nbp*" ip daddr 10.99.0.0/16 udp dport 50000-59999 accept`,
     `iifname "nbp*" oifname "${underlayInterface}" ip saddr 10.99.0.0/16 udp sport 50000-59999 accept`,
+    ...ports.flatMap((port) => [
+      `iifname "nbp*" oifname != "nbp*" ip saddr 10.99.0.0/16 udp sport ${port} accept`,
+      `iifname != "nbp*" oifname "nbp*" ip daddr 10.99.0.0/16 udp dport ${port} accept`,
+    ]),
     `iifname "nbp*" oifname "nbp*" drop`,
   ];
   for (const rule of rules) {
@@ -153,23 +167,32 @@ export async function installNftRules(underlayInterface: string): Promise<void> 
       allowFailure: true,
     });
   }
-  await installDockerForwardRules(underlayInterface);
+  await installDockerForwardRules(underlayInterface, ports);
 }
 
 const NFT_RELAY_COMMENT = 'netlabor-relay';
+const NFT_CLOUD_UDP_COMMENT = 'netlabor-cloud-udp';
 
 /**
  * Docker's iptables-nft FORWARD chain has a drop policy that runs after the
  * Netlabor base chain, so accepted relay packets still need an explicit
  * accept in that chain when Docker is installed.
  */
-async function installDockerForwardRules(underlayInterface: string): Promise<void> {
+async function installDockerForwardRules(
+  underlayInterface: string,
+  cloudUdpPorts: number[],
+): Promise<void> {
   const listed = await run(['nft', '-a', 'list', 'chain', 'ip', 'filter', 'FORWARD'], {
     allowFailure: true,
   });
   if (listed.code !== 0) return;
   for (const line of listed.stdout.split('\n')) {
-    if (!line.includes(`comment "${NFT_RELAY_COMMENT}"`)) continue;
+    if (
+      !line.includes(`comment "${NFT_RELAY_COMMENT}"`) &&
+      !line.includes(`comment "${NFT_CLOUD_UDP_COMMENT}"`)
+    ) {
+      continue;
+    }
     const handle = /# handle (\d+)/.exec(line)?.[1];
     if (handle) {
       await run(['nft', 'delete', 'rule', 'ip', 'filter', 'FORWARD', 'handle', handle], {
@@ -177,11 +200,15 @@ async function installDockerForwardRules(underlayInterface: string): Promise<voi
       });
     }
   }
-  const relayRules = [
+  const rules = [
     `iifname "nbp*" oifname "${underlayInterface}" ip saddr 10.99.0.0/16 udp sport 50000-59999 accept comment "${NFT_RELAY_COMMENT}"`,
     `iifname "${underlayInterface}" oifname "nbp*" ip daddr 10.99.0.0/16 udp dport 50000-59999 accept comment "${NFT_RELAY_COMMENT}"`,
+    ...cloudUdpPorts.flatMap((port) => [
+      `iifname "nbp*" oifname != "nbp*" ip saddr 10.99.0.0/16 udp sport ${port} accept comment "${NFT_CLOUD_UDP_COMMENT}"`,
+      `iifname != "nbp*" oifname "nbp*" ip daddr 10.99.0.0/16 udp dport ${port} accept comment "${NFT_CLOUD_UDP_COMMENT}"`,
+    ]),
   ];
-  for (const rule of relayRules) {
+  for (const rule of rules) {
     await run(['nft', 'insert', 'rule', 'ip', 'filter', 'FORWARD', ...rule.split(' ')], {
       allowFailure: true,
     });

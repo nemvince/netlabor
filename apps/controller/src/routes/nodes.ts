@@ -6,6 +6,7 @@ import { hasPrivilege } from '../auth/principal.ts';
 import type { Context } from '../context.ts';
 import type { AppDeps, Implementer } from '../implementer.ts';
 import { clientKey, LIMITS, limiter } from '../limits.ts';
+import { extractRunningConfig, runningConfigTarget } from '../services/node-config.ts';
 import {
   createNode,
   deleteNode,
@@ -221,6 +222,38 @@ export function nodeRoutes(os: Implementer) {
             }),
           );
           return { ok: true as const };
+        }),
+        saveConfig: os.nodes.files.saveConfig.handler(async ({ input, context }) => {
+          const node = await getNode(context.db, input.nodeId);
+          if (node.status !== 'started') {
+            throw new AppError(
+              'NODE_NOT_RUNNING',
+              'start the node before saving its running configuration',
+            );
+          }
+          const target = runningConfigTarget(node);
+          const result = await context.agents.callLong(node.computeId, (agent) =>
+            agent.execConsole({
+              projectId: node.projectId,
+              nodeId: node.id,
+              commands: ['enable', 'show running-config'],
+              timeoutMs: 30_000,
+              terminalLengthZero: true,
+              prompt: null,
+            }),
+          );
+          if (result.timedOut || !result.ok) {
+            throw new AppError('AGENT_ERROR', 'timed out reading the running configuration');
+          }
+          const content = extractRunningConfig(result.transcript);
+          return context.agents.call(node.computeId, (agent) =>
+            agent.nodeFiles.write({
+              projectId: node.projectId,
+              nodeId: node.id,
+              path: target,
+              content,
+            }),
+          );
         }),
       },
 

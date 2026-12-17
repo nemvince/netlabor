@@ -11,15 +11,23 @@ import {
   registerAdapter,
 } from '../dataplane/node.ts';
 import { ubridgeClientFor } from '../dataplane/project.ts';
+import { installNftRules } from '../netns/netns.ts';
 import type { ProjectRegistry } from '../state.ts';
 import { run, runInNetns } from '../sys.ts';
 import { UbridgeError } from '../ubridge/client.ts';
 
 const logger = createLogger({ service: 'agent-builtin' });
 
+interface CloudUdpTunnel {
+  bridge: string;
+  tap: string;
+  localPort: number;
+}
+
 interface BuiltinRuntime {
   bridge: string;
   interfaces: string[];
+  udpTunnels?: CloudUdpTunnel[];
 }
 
 const runtime = new WeakMap<ProjectRegistry, Map<string, BuiltinRuntime>>();
@@ -294,28 +302,154 @@ async function connectCloudPort(
   return nsName;
 }
 
+export interface CloudUdpEndpoint {
+  localPort: number;
+  remoteHost: string;
+  remotePort: number;
+}
+
+/** Parse `remoteHost:remotePort` or `localPort:remoteHost:remotePort`. */
+export function parseCloudUdpEndpoint(raw: string | null | undefined): CloudUdpEndpoint {
+  const value = (raw ?? '').trim();
+  const parts = value.split(':');
+  let localRaw: string;
+  let host: string;
+  let remoteRaw: string;
+  if (parts.length === 2) {
+    host = parts[0] ?? '';
+    remoteRaw = parts[1] ?? '';
+    localRaw = remoteRaw;
+  } else if (parts.length === 3) {
+    localRaw = parts[0] ?? '';
+    host = parts[1] ?? '';
+    remoteRaw = parts[2] ?? '';
+  } else {
+    throw new AppError(
+      'BAD_REQUEST',
+      'cloud UDP endpoint must be remoteHost:remotePort or localPort:remoteHost:remotePort',
+    );
+  }
+  const localPort = Number(localRaw);
+  const remotePort = Number(remoteRaw);
+  if (!Number.isInteger(localPort) || localPort < 1 || localPort > 65535) {
+    throw new AppError('BAD_REQUEST', `invalid cloud UDP local port: ${localRaw || '(empty)'}`);
+  }
+  if (!Number.isInteger(remotePort) || remotePort < 1 || remotePort > 65535) {
+    throw new AppError('BAD_REQUEST', `invalid cloud UDP remote port: ${remoteRaw || '(empty)'}`);
+  }
+  if (host === '' || /\s/.test(host)) {
+    throw new AppError('BAD_REQUEST', `invalid cloud UDP remote host: ${host || '(empty)'}`);
+  }
+  return { localPort, remoteHost: host, remotePort };
+}
+
+function releaseCloudUdpPort(registry: ProjectRegistry, port: number): void {
+  const count = registry.cloudUdpPorts.get(port) ?? 0;
+  if (count <= 1) registry.cloudUdpPorts.delete(port);
+  else registry.cloudUdpPorts.set(port, count - 1);
+}
+
+async function removeCloudUdpTunnel(ctx: NodeContext, tunnel: CloudUdpTunnel): Promise<void> {
+  const client = ubridgeClientFor(ctx.registry, ctx.spec.projectId);
+  if (client) {
+    await client.send(`bridge stop ${tunnel.bridge}`).catch(() => undefined);
+    await client.send(`bridge delete ${tunnel.bridge}`).catch(() => undefined);
+    await client.send(`tap delete ${tunnel.tap}`).catch(() => undefined);
+  }
+  await runInNetns(ctx.netns, ['ip', 'link', 'delete', tunnel.tap], { allowFailure: true });
+  releaseCloudUdpPort(ctx.registry, tunnel.localPort);
+}
+
 const cloudAdapter: NodeAdapter = {
   nodeType: 'cloud',
 
   async create(): Promise<void> {},
 
   async start(ctx: NodeContext): Promise<NodeStartResult> {
+    const client = ubridgeClientFor(ctx.registry, ctx.spec.projectId);
+    if (!client) throw new AppError('AGENT_ERROR', 'project ubridge is not running');
     const interfaces: string[] = [];
-    for (const port of ctx.spec.ports) {
-      const mapping = mappingFor(ctx, port);
-      if (mapping.type === 'udp') continue;
-      const iface = await connectCloudPort(ctx.config, ctx, port, mapping);
-      if (iface) interfaces.push(iface);
+    const udpTunnels: CloudUdpTunnel[] = [];
+    try {
+      for (const port of ctx.spec.ports) {
+        const mapping = mappingFor(ctx, port);
+        if (mapping.type === 'udp') {
+          const endpoint = parseCloudUdpEndpoint(
+            typeof mapping.udp === 'string' ? mapping.udp : null,
+          );
+          const hash = anchorHash(ctx.spec.nodeId, port.adapter, port.port);
+          const tap = `c${hash}`;
+          const bridge = `cu${hash}`;
+          try {
+            await client.send(`bridge stop ${bridge}`).catch(() => undefined);
+            await client.send(`bridge delete ${bridge}`).catch(() => undefined);
+            await client.send(`tap delete ${tap}`).catch(() => undefined);
+            await client.send(`bridge create ${bridge}`);
+            await client.send(`tap create ${tap}`);
+            await client.send(
+              `bridge add_nio_udp ${bridge} ${endpoint.localPort} ${endpoint.remoteHost} ${endpoint.remotePort}`,
+            );
+            await client.send(`bridge add_nio_tap ${bridge} ${tap}`);
+            await client.send(`bridge start ${bridge}`);
+            await runInNetns(ctx.netns, ['ip', 'link', 'set', tap, 'up']);
+          } catch (error) {
+            await client.send(`bridge stop ${bridge}`).catch(() => undefined);
+            await client.send(`bridge delete ${bridge}`).catch(() => undefined);
+            await client.send(`tap delete ${tap}`).catch(() => undefined);
+            await runInNetns(ctx.netns, ['ip', 'link', 'delete', tap], { allowFailure: true });
+            throw new AppError(
+              'AGENT_ERROR',
+              `failed to start cloud UDP tunnel ${endpoint.localPort}:${endpoint.remoteHost}:${endpoint.remotePort}`,
+              { details: error instanceof Error ? error.message : String(error) },
+            );
+          }
+          const tunnel = { bridge, tap, localPort: endpoint.localPort };
+          udpTunnels.push(tunnel);
+          ctx.registry.cloudUdpPorts.set(
+            tunnel.localPort,
+            (ctx.registry.cloudUdpPorts.get(tunnel.localPort) ?? 0) + 1,
+          );
+          interfaces.push(tap);
+          continue;
+        }
+        const iface = await connectCloudPort(ctx.config, ctx, port, mapping);
+        if (iface) interfaces.push(iface);
+      }
+      if (udpTunnels.length > 0) {
+        await installNftRules(ctx.config.underlayInterface, [...ctx.registry.cloudUdpPorts.keys()]);
+      }
+      runtimes(ctx.registry).set(ctx.spec.nodeId, { bridge: '', interfaces, udpTunnels });
+      return { pid: null, internalConsolePort: null, internalVncPort: null };
+    } catch (error) {
+      for (const tunnel of udpTunnels) await removeCloudUdpTunnel(ctx, tunnel);
+      const tunnelTaps = new Set(udpTunnels.map((tunnel) => tunnel.tap));
+      for (const iface of interfaces) {
+        if (tunnelTaps.has(iface)) continue;
+        await runInNetns(ctx.netns, ['ip', 'link', 'delete', iface], { allowFailure: true });
+      }
+      if (udpTunnels.length > 0) {
+        await installNftRules(ctx.config.underlayInterface, [
+          ...ctx.registry.cloudUdpPorts.keys(),
+        ]).catch(() => undefined);
+      }
+      throw error;
     }
-    runtimes(ctx.registry).set(ctx.spec.nodeId, { bridge: '', interfaces });
-    return { pid: null, internalConsolePort: null, internalVncPort: null };
   },
 
   async stop(ctx: NodeContext): Promise<void> {
     const state = runtimes(ctx.registry).get(ctx.spec.nodeId);
     if (!state) return;
+    const tunnels = state.udpTunnels ?? [];
+    const tunnelTaps = new Set(tunnels.map((tunnel) => tunnel.tap));
+    for (const tunnel of tunnels) await removeCloudUdpTunnel(ctx, tunnel);
     for (const iface of state.interfaces) {
+      if (tunnelTaps.has(iface)) continue;
       await runInNetns(ctx.netns, ['ip', 'link', 'delete', iface], { allowFailure: true });
+    }
+    if (tunnels.length > 0) {
+      await installNftRules(ctx.config.underlayInterface, [...ctx.registry.cloudUdpPorts.keys()]).catch(
+        () => undefined,
+      );
     }
     runtimes(ctx.registry).delete(ctx.spec.nodeId);
   },

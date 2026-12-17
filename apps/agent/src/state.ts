@@ -28,6 +28,7 @@ export interface LinkRuntime {
   mode: 'kernel' | 'relay';
   bridgeName: string | null;
   anchors: string[];
+  relayTap: string | null;
   udpPorts: number[];
   message: string | null;
 }
@@ -74,6 +75,8 @@ export class ProjectRegistry {
   private readonly nodes = new Map<string, NodeRuntime>();
   private readonly internalPorts = new Map<string, number>();
   private readonly vncDisplays = new Map<string, Set<number>>();
+  /** Reference counts of cloud UDP tunnel local ports allowed through nftables. */
+  readonly cloudUdpPorts = new Map<number, number>();
 
   constructor(readonly config: AgentConfig) {}
 

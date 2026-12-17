@@ -66,9 +66,6 @@ const EMPTY_DRAFT: FilterDraft = {
   bpf: '',
 };
 
-const shortcutNote =
-  'shortcut: this relay link forwards through ubridge, so the bandwidth cap is ignored — delay, loss, corrupt, and BPF still apply. Upgrade when ubridge grows a rate filter.';
-
 function draftFrom(filters: LinkFilters): FilterDraft {
   return {
     delayMs: filters.delayMs === undefined ? '' : String(filters.delayMs),
@@ -472,11 +469,6 @@ export function LinkDialog({
                   </Button>
                 </div>
               </div>
-              {linkData.dataplane?.mode === 'relay' ? (
-                <p className="mb-1.5 text-[10px]" style={{ color: 'var(--color-ink-faint)' }}>
-                  {shortcutNote}
-                </p>
-              ) : null}
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 <Field label="Delay (ms)" htmlFor="link-delay">
                   <Input
@@ -523,7 +515,7 @@ export function LinkDialog({
                     onChange={(event) => update('frequencyDrop', event.target.value)}
                   />
                 </Field>
-                <Field label="Bandwidth (kbit/s)" htmlFor="link-rate" hint="Kernel dataplane only">
+                <Field label="Bandwidth (kbit/s)" htmlFor="link-rate" hint="Both dataplanes; UDP-only relay links cannot cap rate">
                   <Input
                     id="link-rate"
                     inputMode="numeric"

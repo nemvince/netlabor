@@ -84,6 +84,27 @@ export function NodeFilesPanel({ node }: { node: NodeRow }) {
     onError: (error) => setNotice({ text: messageOf(error), tone: 'error' }),
   });
 
+  const saveConfig = useMutation({
+    ...orpc.nodes.files.saveConfig.mutationOptions(),
+    onSuccess: (result) => {
+      setDirectory('');
+      setSelected(result.path);
+      setDraft(result.content);
+      setNotice({
+        text: `Saved running config to ${result.path} · ${formatBytes(result.sizeBytes)}`,
+        tone: 'success',
+      });
+      void queryClient.invalidateQueries({ queryKey: orpc.nodes.files.list.key() });
+      void queryClient.invalidateQueries({ queryKey: orpc.nodes.files.read.key() });
+    },
+    onError: (error) => setNotice({ text: messageOf(error), tone: 'error' }),
+  });
+
+  const canSaveConfig =
+    node.nodeType === 'iou' ||
+    node.nodeType === 'dynamips' ||
+    (node.nodeType === 'qemu' && node.consoleType === 'telnet');
+
   async function downloadFile() {
     setDownloading(true);
     setNotice(null);
@@ -122,6 +143,27 @@ export function NodeFilesPanel({ node }: { node: NodeRow }) {
         >
           {files.isFetching ? <Spinner size={12} /> : <RefreshCw size={12} aria-hidden />}
         </Button>
+        {canSaveConfig ? (
+          <Button
+            type="button"
+            title={
+              node.status === 'started'
+                ? 'Read show running-config and save it to node files'
+                : 'Start the node before saving its running config'
+            }
+            disabled={node.status !== 'started' || saveConfig.isPending}
+            onClick={() => {
+              setNotice(null);
+              saveConfig.mutate({ nodeId: node.id });
+            }}
+            variant="outline"
+            size="xs"
+            className="shrink-0"
+          >
+            <Save size={12} aria-hidden />{' '}
+            {saveConfig.isPending ? 'Saving…' : 'Save running config'}
+          </Button>
+        ) : null}
       </div>
       {files.isPending ? (
         <Loading label="Reading files…" />

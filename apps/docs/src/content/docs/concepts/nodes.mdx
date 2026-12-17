@@ -96,6 +96,7 @@ Representative fields:
   `privateConfig`, `licenseCheck`.
 - **DynaMips** — platform, image, NVRAM, and idle-PC values per adapter.
 - **Docker** — image reference, `extraVolumes`, `privileged`, command and environment.
+- **Cloud** — `portsMapping` entries: `ethernet`/`tap` bind a host interface (gated by `NB_CLOUD_INTERFACES`), while `udp` tunnels Ethernet frames to a remote endpoint written `localPort:remoteHost:remotePort` (or `remoteHost:remotePort` to reuse the remote port locally). The agent opens a TAP and ubridge UDP bridge for each tunnel and allows its UDP port through the isolation firewall.
 
 The inspector edits these fields; `nodes.update` accepts a partial `properties` object and merges it
 into the stored bag. Removing a key is done by sending `null` for that key where the schema allows
@@ -137,7 +138,10 @@ startup configs, container bind sources, and cloud-init seeds. Writes require a 
 `node.files`; a started node returns `NODE_BUSY`. Project-level files (`projects.files.*`) are
 separate and travel with exports.
 
-IOU reads `startup-config.cfg` when it exists. Docker `extraVolumes` entries that are absolute
+IOU reads `startup-config.cfg` when it exists. `nodes.files.saveConfig` dials a running
+IOU/Dynamips/serial-QEMU console, runs `show running-config`, strips the session noise, and writes
+the extracted config into the node directory (`startup-config.cfg` for IOU, `startup-config` for
+Dynamips, `running-config.txt` for serial QEMU). Docker `extraVolumes` entries that are absolute
 container paths bind the matching path under the node directory; entries containing `:` are passed
 through as explicit bind specifications.
 

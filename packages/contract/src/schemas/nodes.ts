@@ -397,6 +397,8 @@ export const NodeFileWriteInput = z.object({
   content: z.string().max(32 * 1024 * 1024),
 });
 
+export const NodeSaveConfigInput = z.object({ nodeId: Id });
+
 export const DiskImageInput = z.object({
   nodeId: Id,
   disk: z.enum(['hda', 'hdb', 'hdc', 'hdd']),

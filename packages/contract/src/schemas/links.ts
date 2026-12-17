@@ -22,7 +22,7 @@ export const LinkFilters = z.object({
   lossPct: z.number().min(0).max(100).optional(),
   corruptPct: z.number().min(0).max(100).optional(),
   frequencyDrop: z.number().int().min(-1).max(32767).optional(),
-  /** Bandwidth cap; kernel dataplane only (tc netem rate). */
+  /** Bandwidth cap in kbit/s; tc netem rate on kernel and relay links. */
   rateKbps: z.number().int().min(1).max(10_000_000).optional(),
   bpf: z.string().max(4096).optional(),
 });
