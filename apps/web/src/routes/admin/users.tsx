@@ -20,6 +20,7 @@ import { Notice } from '../../components/notice.tsx';
 import { Loading, Page, PageHeader } from '../../components/page.tsx';
 import { SearchInput } from '../../components/search-input.tsx';
 import { Table, TBody, Td, THead, Th, Tr } from '../../components/table.tsx';
+import { toast } from '../../components/toast.tsx';
 import { GroupsSection } from '../../features/admin/group-section.tsx';
 import { NotAllowed } from '../../features/auth/require-auth.tsx';
 import { useMe } from '../../features/auth/use-me.ts';
@@ -475,6 +476,7 @@ export function UsersAdminPage() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [dialog, setDialog] = useState<UserDialog>(null);
   const [deleteTarget, setDeleteTarget] = useState<UserRow | null>(null);
+  const [approvalRoles, setApprovalRoles] = useState<Record<string, string>>({});
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(search.trim()), 250);
@@ -503,12 +505,26 @@ export function UsersAdminPage() {
       setDeleteTarget(null);
     },
   });
+  const approveUser = useMutation({
+    ...orpc.users.update.mutationOptions(),
+    onSuccess: (user) => {
+      invalidateUsers();
+      toast.success(`${user.username} approved.`);
+    },
+    onError: (error) => toast.error(messageOf(error)),
+  });
 
   if (!me) return <Loading label="Loading account…" />;
   if (!canRead) return <NotAllowed requirement="user.read" />;
 
   const roleRows = roles.data ?? [];
   const groupRows = groups.data ?? [];
+  const pendingRows = (users.data ?? []).filter((user) =>
+    user.roles.some((role) => role.name === 'pending'),
+  );
+  const approvalRoleOptions = roleRows.filter(
+    (role) => role.name !== 'pending' && role.name !== 'owner',
+  );
 
   return (
     <Page>
@@ -538,6 +554,71 @@ export function UsersAdminPage() {
           </>
         }
       />
+
+      {canWrite && pendingRows.length > 0 ? (
+        <section className="nb-panel mt-4 p-3" aria-label="Pending approvals">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-[13px] font-semibold">Waiting for approval</h2>
+              <p className="text-[11px]" style={{ color: 'var(--color-ink-dim)' }}>
+                SSO accounts start in the <code>pending</code> role with no access. Pick a role to
+                let them in.
+              </p>
+            </div>
+            <Badge tone="warn">{pendingRows.length} pending</Badge>
+          </div>
+          <ul className="mt-3 flex flex-col gap-2">
+            {pendingRows.map((user) => {
+              const selected = approvalRoles[user.id] ?? approvalRoleOptions[0]?.id ?? '';
+              return (
+                <li
+                  key={user.id}
+                  className="flex flex-wrap items-center gap-2 rounded-[3px] border px-2.5 py-2"
+                  style={{ borderColor: 'var(--color-rule)' }}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[12px] font-medium">
+                      {user.displayName ?? user.username}
+                    </span>
+                    <span
+                      className="tabular block text-[10px]"
+                      style={{ color: 'var(--color-ink-faint)' }}
+                    >
+                      @{user.username} · created {formatStamp(user.createdAt)}
+                    </span>
+                  </span>
+                  <select
+                    aria-label={`Role for ${user.username}`}
+                    className="h-7 rounded-sm border border-input bg-background px-2 text-xs"
+                    value={selected}
+                    onChange={(event) =>
+                      setApprovalRoles((current) => ({
+                        ...current,
+                        [user.id]: event.target.value,
+                      }))
+                    }
+                  >
+                    {approvalRoleOptions.map((role) => (
+                      <option key={role.id} value={role.id}>
+                        {role.name}
+                      </option>
+                    ))}
+                  </select>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="default"
+                    disabled={selected === '' || approveUser.isPending}
+                    onClick={() => approveUser.mutate({ id: user.id, roleIds: [selected] })}
+                  >
+                    Approve
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
 
       <div className="mt-5">
         {users.isPending ? (

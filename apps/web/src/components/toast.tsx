@@ -148,6 +148,7 @@ export function ToastViewport() {
   return (
     <section
       aria-label="Notifications"
+      aria-live="polite"
       className="pointer-events-none fixed right-3 bottom-9 z-[70] flex flex-col-reverse gap-2"
     >
       {toasts.map((item) => (

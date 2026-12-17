@@ -7,7 +7,7 @@ import {
   UsersIcon as UsersRound,
   XIcon as X,
 } from '@phosphor-icons/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { Dialog, DialogFooter } from '../../components/dialog.tsx';
@@ -56,10 +56,23 @@ export function ProjectSettingsDialog({
   const { can } = useMe();
   const canWrite = can('project.write');
   const canMembers = can('project.members');
+  const [dirty, setDirty] = useState(false);
   const [tab, setTab] = useState<SettingsTab>(() => {
     if (initialTab === 'access' && canMembers) return 'access';
     return canWrite ? 'general' : 'access';
   });
+  useEffect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [dirty]);
+  const handleOpenChange = (open: boolean) => {
+    if (!open && dirty && !window.confirm('Discard unsaved project settings?')) return;
+    onOpenChange(open);
+  };
 
   const tabs = [
     ...(canWrite ? [{ id: 'general' as const, label: 'General', icon: SlidersHorizontal }] : []),
@@ -69,7 +82,7 @@ export function ProjectSettingsDialog({
   return (
     <Dialog
       open
-      onOpenChange={onOpenChange}
+      onOpenChange={handleOpenChange}
       title={`Settings · ${project.name}`}
       description="Metadata, policy, and the users or groups that can reach this project."
       width={680}
@@ -79,7 +92,11 @@ export function ProjectSettingsDialog({
       ) : null}
       <div className="pt-4">
         {tab === 'general' ? (
-          <GeneralSettings project={project} onOpenChange={onOpenChange} />
+          <GeneralSettings
+            project={project}
+            onOpenChange={handleOpenChange}
+            onDirtyChange={setDirty}
+          />
         ) : (
           <ProjectAccessPanel projectId={project.id} />
         )}
@@ -91,9 +108,11 @@ export function ProjectSettingsDialog({
 function GeneralSettings({
   project,
   onOpenChange,
+  onDirtyChange,
 }: {
   project: ProjectRow;
   onOpenChange: (open: boolean) => void;
+  onDirtyChange: (dirty: boolean) => void;
 }) {
   const { can } = useMe();
   const canReadPeople = can('user.read');
@@ -120,6 +139,9 @@ function GeneralSettings({
     },
   });
   const variables = useFieldArray({ control: form.control, name: 'variables' });
+  useEffect(() => {
+    onDirtyChange(form.formState.isDirty);
+  }, [form.formState.isDirty, onDirtyChange]);
 
   const save = useMutation({
     ...orpc.projects.update.mutationOptions(),

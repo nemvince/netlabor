@@ -273,6 +273,13 @@ function GroupDialog({ group, onClose }: { group: GroupRow | null; onClose: () =
                         className="flex items-center gap-1 rounded-sm border px-2 py-0.5 text-[11px]"
                         style={{ borderColor: 'var(--color-rule)' }}
                       >
+                        <span
+                          aria-hidden
+                          className="flex size-4 items-center justify-center rounded-full border text-[8px] font-medium"
+                          style={{ borderColor: 'var(--color-rule-strong)' }}
+                        >
+                          {(user?.displayName ?? user?.username ?? id).slice(0, 2).toUpperCase()}
+                        </span>
                         {user?.displayName ?? user?.username ?? id}
                         <button
                           type="button"
@@ -293,6 +300,7 @@ function GroupDialog({ group, onClose }: { group: GroupRow | null; onClose: () =
                 label={group ? 'Find people' : 'Invite people'}
                 excludeIds={memberIds}
                 onSelect={addMember}
+                keepOpen
               />
             </>
           )}

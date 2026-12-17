@@ -226,6 +226,7 @@ export const GrantRow = z.object({
   roleId: Id,
   roleName: z.string(),
   createdAt: Timestamp,
+  lastActiveAt: Timestamp.nullable(),
 });
 export type GrantRow = z.infer<typeof GrantRow>;
 

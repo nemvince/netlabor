@@ -307,11 +307,13 @@ export async function listGrants(db: SQL, projectId: string): Promise<GrantRow[]
       role_id: string;
       role_name: string;
       created_at: Date;
+      last_active_at: Date | null;
     }[]
   >(
     `SELECT gr.id, gr.project_id, gr.subject_type, gr.subject_id,
             CASE WHEN gr.subject_type = 'user' THEN u.username ELSE g.name END AS subject_name,
-            gr.role_id, r.name AS role_name, gr.created_at
+            gr.role_id, r.name AS role_name, gr.created_at,
+            (SELECT max(s.last_seen_at) FROM sessions s WHERE s.user_id = u.id) AS last_active_at
        FROM project_grants gr
        JOIN roles r ON r.id = gr.role_id
        LEFT JOIN users u ON gr.subject_type = 'user' AND u.id = gr.subject_id
@@ -328,6 +330,7 @@ export async function listGrants(db: SQL, projectId: string): Promise<GrantRow[]
     roleId: row.role_id,
     roleName: row.role_name,
     createdAt: row.created_at.toISOString(),
+    lastActiveAt: row.last_active_at?.toISOString() ?? null,
   }));
 }
 

@@ -47,7 +47,7 @@ test.describe('workspace', () => {
     if (!project) return;
 
     await gotoWorkspace(page, project.id);
-    await page.getByRole('button', { name: 'More' }).click();
+    await page.getByRole('button', { name: 'Project', exact: true }).click();
 
     const menu = page.getByRole('menu');
     await expect(menu).toBeVisible();

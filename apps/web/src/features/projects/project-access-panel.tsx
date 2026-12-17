@@ -16,9 +16,11 @@ import { Field, Input, Select } from '../../components/field.tsx';
 import { Notice } from '../../components/notice.tsx';
 import { Loading, Spinner } from '../../components/page.tsx';
 import { Table, TBody, Td, THead, Th, Tr } from '../../components/table.tsx';
+import { toast } from '../../components/toast.tsx';
 import { UserPicker } from '../../components/user-picker.tsx';
 import { client, orpc } from '../../lib/api.ts';
 import { messageOf } from '../../lib/errors.ts';
+import { formatStamp } from '../../lib/format.ts';
 import { queryClient } from '../../lib/query-client.ts';
 import { Button } from '@netlabor/ui/components/button';
 
@@ -91,6 +93,7 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
       setError(null);
       setCreatedLink({ path: link.path, expiresAt: link.expiresAt });
       setNotice('Share link created. Copy it now; it is only shown once.');
+      toast.success('Share link created.');
       void queryClient.invalidateQueries({ queryKey: orpc.shares.list.key() });
     },
     onError: (linkError) => setError(messageOf(linkError)),
@@ -100,6 +103,7 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
     onSuccess: () => {
       setError(null);
       setNotice('Share link revoked.');
+      toast.success('Share link revoked.');
       void queryClient.invalidateQueries({ queryKey: orpc.shares.list.key() });
     },
     onError: (revokeError) => setError(messageOf(revokeError)),
@@ -120,6 +124,7 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
     onSuccess: (grant) => {
       setError(null);
       setNotice(`${grant.subjectName} now holds the ${grant.roleName} role on this project.`);
+      toast.success(`${grant.subjectName} is now ${grant.roleName}.`);
       invalidateGrants();
     },
     onError: (changeError) => setError(messageOf(changeError)),
@@ -130,6 +135,7 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
     onSuccess: () => {
       setError(null);
       setNotice('Grant removed.');
+      toast.success('Grant removed.');
       invalidateGrants();
     },
     onError: (removeError) => setError(messageOf(removeError)),
@@ -280,13 +286,42 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
           <TBody>
             {grantRows.map((grant) => (
               <Tr key={grant.id}>
-                <Td>{grant.subjectName}</Td>
+                <Td>
+                  <span className="flex items-center gap-2">
+                    <span
+                      aria-hidden
+                      className="flex size-6 shrink-0 items-center justify-center rounded-full border text-[9px] font-medium"
+                      style={{
+                        borderColor: 'var(--color-rule-strong)',
+                        background: 'var(--color-panel-sunken)',
+                      }}
+                    >
+                      {grant.subjectName.slice(0, 2).toUpperCase()}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-[12px]">{grant.subjectName}</span>
+                      <span
+                        className="block text-[10px]"
+                        style={{ color: 'var(--color-ink-faint)' }}
+                      >
+                        {grant.lastActiveAt
+                          ? `last active ${formatStamp(grant.lastActiveAt)}`
+                          : grant.subjectType === 'user'
+                            ? 'never signed in'
+                            : 'group'}
+                      </span>
+                    </span>
+                  </span>
+                </Td>
                 <Td>
                   <span className="nb-rule-label">{grant.subjectType}</span>
                 </Td>
                 <Td>
                   <Select
                     aria-label={`Role for ${grant.subjectName}`}
+                    title={
+                      assignableRoles.find((role) => role.id === grant.roleId)?.description ?? ''
+                    }
                     value={grant.roleId}
                     disabled={pending}
                     onChange={(event) =>
@@ -304,6 +339,12 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
                       </option>
                     ))}
                   </Select>
+                  <span
+                    className="mt-0.5 block text-[10px]"
+                    style={{ color: 'var(--color-ink-faint)' }}
+                  >
+                    {assignableRoles.find((role) => role.id === grant.roleId)?.description ?? ''}
+                  </span>
                 </Td>
                 <Td align="right">
                   <Button

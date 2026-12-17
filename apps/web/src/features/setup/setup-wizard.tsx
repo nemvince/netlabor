@@ -16,6 +16,7 @@ import {
   CheckCircleIcon as CircleCheck,
   CircleDashedIcon as CircleDashed,
   DatabaseIcon as Database,
+  FolderSimpleIcon,
   GlobeIcon as Globe,
   HardDrivesIcon as Server,
 } from '@phosphor-icons/react';
@@ -122,10 +123,28 @@ export function SetupWizard() {
   return (
     <main className="flex min-h-screen items-start justify-center px-4 py-10">
       <div className="w-full max-w-[680px]">
+        <div className="mb-5 flex items-center gap-3">
+          <span
+            aria-hidden
+            className="flex size-11 items-center justify-center rounded-[5px] border"
+            style={{
+              borderColor: 'var(--color-rule-strong)',
+              background: 'color-mix(in oklab, var(--color-copper) 14%, var(--color-panel))',
+            }}
+          >
+            <FolderSimpleIcon size={22} style={{ color: 'var(--color-copper)' }} />
+          </span>
+          <div>
+            <div className="nb-rule-label" style={{ color: 'var(--color-copper)' }}>
+              netlabor control plane
+            </div>
+            <div className="text-[13px] font-medium">First-run setup</div>
+          </div>
+        </div>
         {error ? <Notice tone="error">{messageOf(error)}</Notice> : null}
 
         {step === 'account' ? (
-          <div>
+          <div className="nb-panel p-5">
             <StepHeader
               step="1 of 4"
               title="Welcome to netlabor"

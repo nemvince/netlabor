@@ -4,6 +4,7 @@ import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
+import { FolderSimpleIcon as Folder } from '@phosphor-icons/react';
 import { Field, Input } from '../components/field.tsx';
 import { Notice } from '../components/notice.tsx';
 import { useMe } from '../features/auth/use-me.ts';
@@ -63,15 +64,27 @@ export function LoginPage() {
 
   return (
     <main className="flex min-h-full items-center justify-center px-4 py-10">
-      <div className="w-full max-w-[400px]">
-        <div className="mb-6">
-          <div className="nb-rule-label" style={{ color: 'var(--color-copper)' }}>
-            netlabor control plane
+      <div className="w-full max-w-[420px]">
+        <div className="mb-5 flex items-center gap-3">
+          <span
+            aria-hidden
+            className="flex size-11 items-center justify-center rounded-[5px] border"
+            style={{
+              borderColor: 'var(--color-rule-strong)',
+              background: 'color-mix(in oklab, var(--color-copper) 14%, var(--color-panel))',
+            }}
+          >
+            <Folder size={22} style={{ color: 'var(--color-copper)' }} />
+          </span>
+          <div>
+            <div className="nb-rule-label" style={{ color: 'var(--color-copper)' }}>
+              netlabor control plane
+            </div>
+            <h1 className="mt-0.5 text-2xl font-semibold tracking-tight">Sign in</h1>
+            <p className="mt-0.5 text-[12.5px]" style={{ color: 'var(--color-ink-dim)' }}>
+              Your projects and labs are waiting inside.
+            </p>
           </div>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">Sign in</h1>
-          <p className="mt-1 text-[13px]" style={{ color: 'var(--color-ink-dim)' }}>
-            Use a local account or a configured single sign-on provider.
-          </p>
         </div>
 
         <div className="flex flex-col gap-3">

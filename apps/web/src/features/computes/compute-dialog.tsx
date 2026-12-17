@@ -13,6 +13,7 @@ import { useMe } from '../../features/auth/use-me.ts';
 import { client, orpc } from '../../lib/api.ts';
 import { formatBytes } from '../../lib/bytes.ts';
 import { messageOf } from '../../lib/errors.ts';
+import { toast } from '../../components/toast.tsx';
 import { waitForJob } from '../../lib/jobs.ts';
 import { queryClient } from '../../lib/query-client.ts';
 import { TokenOncePanel } from './token-once-panel.tsx';
@@ -249,6 +250,7 @@ export function RotateTokenDialog({
     ...orpc.computes.rotateToken.mutationOptions(),
     onSuccess: (result) => {
       setIssued({ token: result.token, environment: result.environment });
+      toast.success(`Token rotated for ${compute.name}.`);
       void queryClient.invalidateQueries({ queryKey: orpc.computes.list.key() });
     },
   });

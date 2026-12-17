@@ -94,9 +94,11 @@ export function ProjectTopBar({
   paletteOpen,
   inspectorOpen,
   dockOpen,
+  minimapVisible,
   onTogglePalette,
   onToggleInspector,
   onToggleDock,
+  onToggleMinimap,
   collaborators,
   selfCollabId,
   collabStatus,
@@ -126,9 +128,11 @@ export function ProjectTopBar({
   paletteOpen: boolean;
   inspectorOpen: boolean;
   dockOpen: boolean;
+  minimapVisible: boolean;
   onTogglePalette: () => void;
   onToggleInspector: () => void;
   onToggleDock: () => void;
+  onToggleMinimap: () => void;
   collaborators: { id: string; name: string; color: string }[];
   selfCollabId: string | null;
   collabStatus: 'connecting' | 'live' | 'offline';
@@ -311,6 +315,12 @@ export function ProjectTopBar({
               >
                 Console dock
               </MenuItem>
+              <MenuItem
+                icon={minimapVisible ? <Check size={13} /> : <Wrench size={13} />}
+                onSelect={onToggleMinimap}
+              >
+                Minimap
+              </MenuItem>
             </DropdownMenuContent>
           </DropdownMenuPortal>
         </DropdownMenu>
@@ -318,8 +328,8 @@ export function ProjectTopBar({
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
-              <Button type="button" title="Project tools" variant="outline" size="xs">
-                <MoreHorizontal size={14} aria-hidden /> More
+              <Button type="button" title="Project menu" variant="outline" size="xs">
+                <MoreHorizontal size={14} aria-hidden /> Project
               </Button>
             }
           ></DropdownMenuTrigger>

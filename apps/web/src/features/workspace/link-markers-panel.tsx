@@ -14,6 +14,7 @@ import { ConfirmDialog } from '../../components/confirm-dialog.tsx';
 import { Field, Input, Select } from '../../components/field.tsx';
 import { Notice } from '../../components/notice.tsx';
 import { Loading, Spinner } from '../../components/page.tsx';
+import { toast } from '../../components/toast.tsx';
 import { client, orpc } from '../../lib/api.ts';
 import { messageOf } from '../../lib/errors.ts';
 import { queryClient } from '../../lib/query-client.ts';
@@ -177,6 +178,7 @@ export function LinkMarkersPanel({
       await client.links.markers.delete({ id: deleteTarget.id });
       setDeleteTarget(null);
       setNotice('Marker deleted.');
+      toast.success(`${deleteTarget.name} deleted.`);
       invalidateMarkers();
     } catch (deleteFailure) {
       setDeleteError(deleteFailure);

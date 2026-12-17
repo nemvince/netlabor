@@ -449,6 +449,19 @@ export function Canvas({
           />
         ) : null}
       </ReactFlow>
+      <button
+        type="button"
+        onClick={() => void fitView({ padding: 0.22, maxZoom: 1.15 })}
+        className="absolute top-2 right-2 z-20 rounded-[3px] border px-2 py-1 text-[11px] transition-colors hover:bg-[var(--color-panel-raised)]"
+        style={{
+          borderColor: 'var(--color-rule-strong)',
+          background: 'var(--color-panel)',
+          color: 'var(--color-ink-dim)',
+        }}
+        title="Fit the whole topology into view"
+      >
+        Fit view
+      </button>
       {hoveredNode
         ? createPortal(
             <NodeHoverCard

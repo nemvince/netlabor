@@ -1379,9 +1379,11 @@ function WorkspaceBody({ projectId, project }: { projectId: string; project: Pro
         paletteOpen={paletteOpen}
         inspectorOpen={inspectorOpen}
         dockOpen={dockOpen}
+        minimapVisible={minimapVisible}
         onTogglePalette={() => setPaletteOpen(!paletteOpen)}
         onToggleInspector={() => setInspectorOpen(!inspectorOpen)}
         onToggleDock={() => setDockOpen(!dockOpen)}
+        onToggleMinimap={() => setMinimapVisible(!minimapVisible)}
         collaborators={collab.participants.map((participant) => ({
           id: participant.id,
           name: participant.name,
@@ -1518,15 +1520,37 @@ function WorkspaceBody({ projectId, project }: { projectId: string; project: Pro
                 </div>
               ) : nodeRows.length === 0 ? (
                 <div
-                  className="pointer-events-none absolute bottom-12 left-1/2 w-72 -translate-x-1/2 rounded-[3px] border px-3 py-2 text-center text-[12px]"
+                  className="absolute bottom-10 left-1/2 flex w-[min(360px,calc(100%-2rem))] -translate-x-1/2 flex-col items-center gap-2 rounded-[4px] border px-4 py-3 text-center text-[12px] shadow-lg"
                   style={{
-                    borderColor: 'var(--color-rule)',
+                    borderColor: 'var(--color-rule-strong)',
                     background: 'var(--color-panel)',
                     color: 'var(--color-ink-dim)',
                   }}
                 >
-                  Drag a device from the palette, or double-click one to place it at the viewport
-                  center.
+                  <span className="font-medium" style={{ color: 'var(--color-ink)' }}>
+                    This project is empty
+                  </span>
+                  <span>Add devices from the palette or start from a project template.</span>
+                  <span className="mt-1 flex flex-wrap justify-center gap-2">
+                    {!paletteOpen ? (
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="default"
+                        onClick={() => setPaletteOpen(true)}
+                      >
+                        Open palette
+                      </Button>
+                    ) : null}
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      onClick={() => setTemplatesOpen(true)}
+                    >
+                      Use a template
+                    </Button>
+                  </span>
                 </div>
               ) : null}
             </div>

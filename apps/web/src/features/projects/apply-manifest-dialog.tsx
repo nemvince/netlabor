@@ -1,7 +1,7 @@
 import type { ProjectApplyInput, ProjectApplyResult, ProjectRow } from '@netlabor/contract';
 import { useMutation } from '@tanstack/react-query';
 import { FileCodeIcon as FileJson2 } from '@phosphor-icons/react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Dialog, DialogFooter } from '../../components/dialog.tsx';
 import { Field, Textarea } from '../../components/field.tsx';
 import { Notice } from '../../components/notice.tsx';
@@ -56,6 +56,18 @@ export function ApplyManifestDialog({
   const [serverError, setServerError] = useState<string | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
   const [result, setResult] = useState<ProjectApplyResult | null>(null);
+  const initialText = useRef(text);
+  const dirty = result === null && text !== initialText.current;
+  useEffect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [dirty]);
+  const handleOpenChange = (open: boolean) => {
+    if (!open && dirty && !window.confirm('Discard the unsaved manifest?')) return;
+    onOpenChange(open);
+  };
 
   const apply = useMutation({
     mutationFn: async (input: ProjectApplyInput) => client.projects.apply(input),
@@ -98,7 +110,7 @@ export function ApplyManifestDialog({
   return (
     <Dialog
       open
-      onOpenChange={onOpenChange}
+      onOpenChange={handleOpenChange}
       title={project ? `Apply manifest · ${project.name}` : 'Apply manifest'}
       description="One idempotent pass over nodes, links, drawings, and files. Reapplying the same manifest updates instead of duplicating."
       width={680}

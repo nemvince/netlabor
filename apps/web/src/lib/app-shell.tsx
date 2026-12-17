@@ -33,6 +33,7 @@ import {
 } from '@netlabor/ui/components/dropdown-menu';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Badge } from '../components/badge.tsx';
+import { CommandPalette } from '../components/command-palette.tsx';
 import { Spinner } from '../components/page.tsx';
 import { ToastViewport } from '../components/toast.tsx';
 import { useMe } from '../features/auth/use-me.ts';
@@ -274,6 +275,16 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (stored !== null) return stored === '1';
     return window.matchMedia('(max-width: 900px)').matches;
   });
+  const [narrow, setNarrow] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 720px)').matches : false,
+  );
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 720px)');
+    const onChange = () => setNarrow(media.matches);
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
   const toggleRail = () => {
     setRailCollapsed((value) => {
       localStorage.setItem('nb.rail.collapsed', value ? '0' : '1');
@@ -308,17 +319,31 @@ export function AppShell({ children }: { children: ReactNode }) {
         Skip to content
       </a>
       <div
-        className="grid overflow-hidden"
-        style={{ gridTemplateColumns: railCollapsed ? '44px 1fr' : '172px 1fr' }}
+        className="relative grid overflow-hidden"
+        style={{ gridTemplateColumns: narrow ? '1fr' : railCollapsed ? '44px 1fr' : '172px 1fr' }}
       >
+        {narrow && mobileNavOpen ? (
+          <button
+            type="button"
+            aria-label="Close navigation"
+            className="fixed inset-0 z-40 bg-black/50"
+            onClick={() => setMobileNavOpen(false)}
+          />
+        ) : null}
         <aside
-          className={`flex min-w-0 flex-col border-r ${railCollapsed ? 'nb-rail-collapsed' : ''}`}
+          className={`flex min-w-0 flex-col border-r ${
+            narrow
+              ? `fixed inset-y-0 left-0 z-50 w-[220px] transition-transform ${mobileNavOpen ? 'translate-x-0' : '-translate-x-full'}`
+              : railCollapsed
+                ? 'nb-rail-collapsed'
+                : ''
+          }`}
           style={{ borderColor: 'var(--color-rule)', background: 'var(--color-panel)' }}
         >
           <div
-            className={`flex items-center gap-1 px-2 py-2 ${railCollapsed ? 'justify-center' : ''}`}
+            className={`flex items-center gap-1 px-2 py-2 ${!narrow && railCollapsed ? 'justify-center' : ''}`}
           >
-            {railCollapsed ? null : (
+            {railCollapsed && !narrow ? null : (
               <Link to="/" className="min-w-0 flex-1 px-1" style={{ color: 'inherit' }}>
                 <span className="block truncate text-[14px] font-semibold tracking-tight">
                   Netlabor
@@ -342,15 +367,32 @@ export function AppShell({ children }: { children: ReactNode }) {
               )}
             </Button>
           </div>
-          <nav className="flex flex-col py-1" aria-label="Main">
+          <nav
+            className="flex flex-col py-1"
+            aria-label="Main"
+            onClick={() => {
+              if (narrow) setMobileNavOpen(false);
+            }}
+          >
+            {railCollapsed && !narrow ? null : (
+              <button
+                type="button"
+                className="mx-2 mb-1 flex items-center justify-between rounded-[3px] border px-2 py-1 text-[11px] hover:bg-[var(--color-panel-raised)]"
+                style={{ borderColor: 'var(--color-rule)', color: 'var(--color-ink-faint)' }}
+                onClick={() => window.dispatchEvent(new Event('nb:command'))}
+              >
+                <span>Search…</span>
+                <kbd className="text-[9px]">⌘K</kbd>
+              </button>
+            )}
             {primaryItems.map((item) => (
-              <NavLink key={item.to} item={item} collapsed={railCollapsed} />
+              <NavLink key={item.to} item={item} collapsed={railCollapsed && !narrow} />
             ))}
             <NavSection
               label="Settings"
               items={settingsItems}
               storageKey="nb.rail.settings"
-              collapsed={railCollapsed}
+              collapsed={railCollapsed && !narrow}
             />
           </nav>
           <div className="mt-auto border-t px-2 py-2" style={{ borderColor: 'var(--color-rule)' }}>
@@ -471,11 +513,29 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </aside>
         <main id="nb-main" className="min-w-0 overflow-auto">
+          {narrow ? (
+            <button
+              type="button"
+              aria-label="Open navigation"
+              title="Open navigation"
+              className="flex items-center gap-2 border-b px-3 py-2 text-left"
+              style={{
+                borderColor: 'var(--color-rule)',
+                background: 'var(--color-panel)',
+                color: 'var(--color-ink)',
+              }}
+              onClick={() => setMobileNavOpen(true)}
+            >
+              <PanelLeftOpen size={15} aria-hidden />
+              <span className="text-[13px] font-semibold">Netlabor</span>
+            </button>
+          ) : null}
           {me?.roles.includes('pending') ? <PendingApproval /> : (children ?? <Outlet />)}
         </main>
       </div>
       <StatusBar />
       <ToastViewport />
+      <CommandPalette />
     </div>
   );
 }
@@ -580,19 +640,22 @@ function StatusBar() {
       ) : (
         <span className="ml-auto" />
       )}
-      <span className={`nb-stat shrink-0 ${projectStatus ? '' : 'ml-auto'}`}>
-        <Cpu size={12} aria-hidden />
-        <span className="nb-stat-label">computes</span>
-        <span className="nb-stat-value">
-          {computes.isPending
-            ? 'reading…'
-            : computes.isError
-              ? 'unavailable'
-              : computes.data.length === 0
-                ? 'none registered'
-                : `${computes.data.filter((compute) => compute.status === 'online').length}/${computes.data.length} online`}
+      {!me?.roles.includes('student') ||
+      me.roles.some((role) => role === 'admin' || role === 'operator') ? (
+        <span className={`nb-stat shrink-0 ${projectStatus ? '' : 'ml-auto'}`}>
+          <Cpu size={12} aria-hidden />
+          <span className="nb-stat-label">computes</span>
+          <span className="nb-stat-value">
+            {computes.isPending
+              ? 'reading…'
+              : computes.isError
+                ? 'unavailable'
+                : computes.data.length === 0
+                  ? 'none registered'
+                  : `${computes.data.filter((compute) => compute.status === 'online').length}/${computes.data.length} online`}
+          </span>
         </span>
-      </span>
+      ) : null}
       <span className="nb-stat shrink-0">
         <span className="nb-stat-label">version</span>
         <span className="nb-stat-value tabular">{versionLabel(health.data?.version)}</span>

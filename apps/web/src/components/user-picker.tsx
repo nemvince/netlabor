@@ -24,6 +24,7 @@ export function UserPicker({
   excludeIds = [],
   onSelect,
   autoFocus = false,
+  keepOpen = false,
 }: {
   id: string;
   label: string;
@@ -31,6 +32,7 @@ export function UserPicker({
   excludeIds?: string[];
   onSelect: (user: DirectoryUser) => void;
   autoFocus?: boolean;
+  keepOpen?: boolean;
 }) {
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
@@ -64,9 +66,11 @@ export function UserPicker({
 
   function choose(user: DirectoryUser) {
     onSelect(user);
-    setQuery('');
-    setDebounced('');
-    setOpen(false);
+    if (!keepOpen) {
+      setQuery('');
+      setDebounced('');
+      setOpen(false);
+    }
     setActiveIndex(0);
   }
 

@@ -59,6 +59,7 @@ export function BottomDock({
   const dockOpen = useWorkspaceStore((state) => state.dockOpen);
   const setDockOpen = useWorkspaceStore((state) => state.setDockOpen);
   const dockHeight = useWorkspaceStore((state) => state.dockHeight);
+  const setDockHeight = useWorkspaceStore((state) => state.setDockHeight);
   const consoleSplit = useWorkspaceStore((state) => state.consoleSplit);
   const setConsoleSplit = useWorkspaceStore((state) => state.setConsoleSplit);
   const [expanded, setExpanded] = useState(false);
@@ -107,6 +108,29 @@ export function BottomDock({
       aria-label={expanded && activeTab ? `${activeTab.title} expanded` : 'Project dock'}
       role={expanded ? 'dialog' : undefined}
     >
+      {dockOpen && !expanded ? (
+        <div
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="Resize dock"
+          title="Drag to resize the dock"
+          className="absolute inset-x-0 -top-1 z-20 h-2 cursor-row-resize"
+          onPointerDown={(event) => {
+            event.preventDefault();
+            const startY = event.clientY;
+            const startHeight = dockHeight;
+            const move = (moveEvent: PointerEvent) => {
+              setDockHeight(startHeight + (startY - moveEvent.clientY));
+            };
+            const up = () => {
+              window.removeEventListener('pointermove', move);
+              window.removeEventListener('pointerup', up);
+            };
+            window.addEventListener('pointermove', move);
+            window.addEventListener('pointerup', up);
+          }}
+        />
+      ) : null}
       <div
         className="flex h-[28px] shrink-0 items-stretch border-b"
         style={{ borderColor: 'var(--color-rule)' }}
