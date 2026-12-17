@@ -515,7 +515,11 @@ export function LinkDialog({
                     onChange={(event) => update('frequencyDrop', event.target.value)}
                   />
                 </Field>
-                <Field label="Bandwidth (kbit/s)" htmlFor="link-rate" hint="Both dataplanes; UDP-only relay links cannot cap rate">
+                <Field
+                  label="Bandwidth (kbit/s)"
+                  htmlFor="link-rate"
+                  hint="Both dataplanes; UDP-only relay links cannot cap rate"
+                >
                   <Input
                     id="link-rate"
                     inputMode="numeric"

@@ -35,7 +35,10 @@ export function extractRunningConfig(transcript: string): string {
   if (start === -1) {
     throw new AppError('BAD_REQUEST', 'the device did not return an IOS running configuration');
   }
-  while (start < lines.length && (isHeader(lines[start] ?? '') || (lines[start] ?? '').trim() === '')) {
+  while (
+    start < lines.length &&
+    (isHeader(lines[start] ?? '') || (lines[start] ?? '').trim() === '')
+  ) {
     start++;
   }
   let end = -1;
@@ -49,11 +52,7 @@ export function extractRunningConfig(transcript: string): string {
     let last = lines.length - 1;
     while (last >= start) {
       const trimmed = (lines[last] ?? '').trim();
-      if (
-        trimmed === '' ||
-        /^[\w.-]+[#>]\s*$/.test(trimmed) ||
-        /^--More--/i.test(trimmed)
-      ) {
+      if (trimmed === '' || /^[\w.-]+[#>]\s*$/.test(trimmed) || /^--More--/i.test(trimmed)) {
         last--;
         continue;
       }

@@ -447,9 +447,9 @@ const cloudAdapter: NodeAdapter = {
       await runInNetns(ctx.netns, ['ip', 'link', 'delete', iface], { allowFailure: true });
     }
     if (tunnels.length > 0) {
-      await installNftRules(ctx.config.underlayInterface, [...ctx.registry.cloudUdpPorts.keys()]).catch(
-        () => undefined,
-      );
+      await installNftRules(ctx.config.underlayInterface, [
+        ...ctx.registry.cloudUdpPorts.keys(),
+      ]).catch(() => undefined);
     }
     runtimes(ctx.registry).delete(ctx.spec.nodeId);
   },

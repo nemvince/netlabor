@@ -6,9 +6,7 @@ describe('extractRunningConfig', () => {
     const transcript =
       'r1#terminal length 0\r\nr1#show running-config\r\nBuilding configuration...\r\n\r\n' +
       'Current configuration : 123 bytes\r\n!\r\nversion 15.2\r\nhostname r1\r\n!\r\nend\r\nr1#';
-    expect(extractRunningConfig(transcript)).toBe(
-      '!\nversion 15.2\nhostname r1\n!\nend\n',
-    );
+    expect(extractRunningConfig(transcript)).toBe('!\nversion 15.2\nhostname r1\n!\nend\n');
   });
 
   test('trims trailing prompts when the device omits end', () => {

@@ -118,9 +118,9 @@ const NFT_TABLE = 'netlabor';
 
 /** Install (idempotently) the forward policy and per-project source drops. */
 function normalizeCloudUdpPorts(ports: number[]): number[] {
-  return [...new Set(ports.filter((port) => Number.isInteger(port) && port > 0 && port < 65536))].sort(
-    (a, b) => a - b,
-  );
+  return [
+    ...new Set(ports.filter((port) => Number.isInteger(port) && port > 0 && port < 65536)),
+  ].sort((a, b) => a - b);
 }
 
 export async function installNftRules(

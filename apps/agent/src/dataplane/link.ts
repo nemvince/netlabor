@@ -264,10 +264,7 @@ export async function createLink(deps: LinkDeps, spec: AgentLinkSpec): Promise<A
       allow: [/already running/i],
       context: `link ${spec.linkId} start`,
     });
-    await applyRelayFilters(deps, spec, [
-      ...anchors,
-      ...(relayTap !== null ? [relayTap] : []),
-    ]);
+    await applyRelayFilters(deps, spec, [...anchors, ...(relayTap !== null ? [relayTap] : [])]);
     await applyRelayMarkers(deps, spec);
   }
 
@@ -396,10 +393,7 @@ function quoteHypervisorArg(value: string): string {
 }
 
 /** Kernel-dataplane cls_bpf/nth-drop commands, replayed on each endpoint interface. */
-export function kernelFilterCommands(
-  iface: string,
-  filters: Record<string, unknown>,
-): string[] {
+export function kernelFilterCommands(iface: string, filters: Record<string, unknown>): string[] {
   const commands: string[] = [];
   const bpf = typeof filters.bpf === 'string' ? filters.bpf.trim() : '';
   if (bpf !== '') commands.push(`tc bpf_drop add ${iface} 10 ${quoteHypervisorArg(bpf)}`);
@@ -409,10 +403,7 @@ export function kernelFilterCommands(
 }
 
 /** Relay links keep delay/loss/BPF in ubridge; tc supplies the rate cap. */
-export function relayRateCommands(
-  iface: string,
-  filters: Record<string, unknown>,
-): string[] {
+export function relayRateCommands(iface: string, filters: Record<string, unknown>): string[] {
   const commands = [`tc reset ${iface}`];
   const rate = filterNumber(filters, 'rateKbps');
   if (rate !== null && rate > 0) {
