@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { buildIouArgs, buildNetmap } from '../src/emulators/iou.ts';
+import { chmod, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { buildIouArgs, buildNetmap, iouBinary } from '../src/emulators/iou.ts';
 
 describe('IOU NETMAP', () => {
   test('pads the application id to five characters', () => {
@@ -41,5 +44,32 @@ describe('IOU argv', () => {
       'startup-config.cfg',
       '5',
     ]);
+  });
+});
+
+describe('IOU binary resolution', () => {
+  test('uses an executable image in place without chmod', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'netlabor-iou-'));
+    try {
+      const image = path.join(dir, 'iou');
+      await writeFile(image, 'bin');
+      await chmod(image, 0o755);
+      expect(await iouBinary(image, dir)).toBe(image);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('copies a non-executable read-only image into the node directory', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'netlabor-iou-node-'));
+    try {
+      // procfs files are readable but cannot be chmod'd, simulating a RO store.
+      const binary = await iouBinary('/proc/version', dir);
+      expect(binary).toBe(path.join(dir, 'version'));
+      expect(await readFile(binary, 'utf8')).toContain('Linux version');
+      expect((await stat(binary)).mode & 0o111).not.toBe(0);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

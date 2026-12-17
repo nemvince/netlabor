@@ -62,6 +62,15 @@ verifies `SHA256SUMS` and replaces the binary in `/opt/netlabor`, then restarts
 through systemd. The UI ships inside the binary, so a binary update also updates
 the frontend.
 
+## Compute requirements
+
+Compute agents need **QEMU 11 or newer**. QEMU 10 breaks IOSv/IOSvL2 on the
+default `virtio-blk` device and with multiple `e1000` NICs. On Debian 13
+(`trixie`) `scripts/install.sh` enables `trixie-backports` and installs QEMU
+11.1 for the agent role. Existing installs skip host dependencies on update;
+re-run the installer with `--with-deps` to upgrade QEMU. On other distributions
+install QEMU 11+ from your vendor before starting the agent.
+
 ## Installing from a release
 
 One script installs either or both roles on Debian/Ubuntu, without cloning the

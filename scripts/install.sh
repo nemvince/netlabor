@@ -299,6 +299,46 @@ apt_install() {
   }
 }
 
+install_qemu() {
+  [[ $SKIP_DEPS -eq 0 ]] || return 0
+  command -v apt-get >/dev/null 2>&1 || return 0
+  local id="" codename=""
+  if [[ -r /etc/os-release ]]; then
+    # shellcheck disable=SC1091
+    . /etc/os-release
+    id="${ID:-}"
+    codename="${VERSION_CODENAME:-}"
+  fi
+  local -a apt_args=()
+  if [[ "$id" == debian && "$codename" == trixie ]]; then
+    if ! grep -Rqs 'deb .*trixie-backports' /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null; then
+      echo "deb http://deb.debian.org/debian trixie-backports main" \
+        >/etc/apt/sources.list.d/trixie-backports.list
+      say "Enabled Debian trixie-backports for QEMU 11"
+    fi
+    apt_args=(-t trixie-backports)
+  fi
+  say "Installing QEMU (qemu-system-x86, qemu-utils)"
+  {
+    apt-get update
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      "${apt_args[@]}" qemu-system-x86 qemu-utils
+  } >>"$LOG" 2>&1 || {
+    tail -n 15 "$LOG" >&2
+    die "QEMU installation failed (log: $LOG)"
+  }
+  local version
+  version=$(qemu-system-x86_64 --version 2>/dev/null |
+    sed -n 's/.*version \([0-9][0-9]*\)\..*/\1/p' | head -n 1 || true)
+  if [[ -z "$version" || "$version" -lt 11 ]]; then
+    local message="QEMU 11 or newer is required for IOSv/IOSvL2; found ${version:-unknown}"
+    if [[ "$id" == debian && "$codename" == trixie ]]; then
+      die "$message (install from trixie-backports failed)"
+    fi
+    echo "warning: $message" >&2
+  fi
+}
+
 # --- controller ------------------------------------------------------------
 
 # ProtectSystem=strict hides a mounted image directory from the controller
@@ -500,11 +540,12 @@ install_agent() {
   [[ -f "$ENV_DIR/agent.env" ]] || fresh=1
   get_binary agent "$binary"
 
-  local packages=(ca-certificates iproute2 nftables util-linux qemu-system-x86 qemu-utils
+  local packages=(ca-certificates iproute2 nftables util-linux
     xorriso tcpdump tshark vpcs ethtool bridge-utils libcap2-bin git build-essential libpcap-dev)
   [[ $WITH_DOCKER -eq 1 ]] && packages+=(docker.io)
   [[ $WITH_NAT -eq 1 ]] && packages+=(iptables dnsmasq)
   if apt_install "${packages[@]}"; then
+    install_qemu
     if ! command -v ubridge >/dev/null 2>&1; then
       say "Building ubridge from source"
       {

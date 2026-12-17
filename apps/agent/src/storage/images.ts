@@ -239,6 +239,12 @@ export async function deleteImage(config: AgentConfig, sha256: string): Promise<
   await rm(path.join(root, sha256), { recursive: true, force: true });
 }
 
+/** Remove only the local copy under NB_IMAGE_DIR (build artifacts, never NFS). */
+export async function deleteLocalImage(config: AgentConfig, sha256: string): Promise<void> {
+  assertSha256(sha256);
+  await rm(path.join(config.imageDir, sha256), { recursive: true, force: true });
+}
+
 /** Resolve a blob for the peer-download HTTP route, or null when absent. */
 export async function blobFile(
   config: AgentConfig,

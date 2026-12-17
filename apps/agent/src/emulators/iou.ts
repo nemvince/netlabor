@@ -1,6 +1,7 @@
 /** IOU adapter: NETMAP generation, iol_bridge anchors, and console piping. */
 
-import { chmod, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { access, chmod, copyFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { anchorHash } from '@netlabor/catalog/anchors';
 import { AppError } from '@netlabor/contract';
@@ -82,12 +83,30 @@ export function buildIouArgs(
  * IOU images are the emulator executable; run the uploaded image directly.
  * A PATH lookup is kept only as a fallback for hosts that install a runner.
  */
-async function iouBinary(imagePath: string | undefined): Promise<string> {
+export async function iouBinary(imagePath: string | undefined, nodeDir?: string): Promise<string> {
   if (imagePath) {
+    try {
+      await access(imagePath, constants.X_OK);
+      return imagePath;
+    } catch {
+      // Not executable yet; try to fix a writable local store.
+    }
     try {
       await chmod(imagePath, 0o755);
       return imagePath;
     } catch {
+      if (nodeDir) {
+        const target = path.join(nodeDir, path.basename(imagePath));
+        try {
+          await copyFile(imagePath, target);
+          await chmod(target, 0o755);
+          return target;
+        } catch (error) {
+          throw new AppError('BINARY_MISSING', `IOU image is not executable: ${imagePath}`, {
+            details: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
       throw new AppError('BINARY_MISSING', `IOU image is not executable: ${imagePath}`);
     }
   }
@@ -209,7 +228,7 @@ const iouAdapter: NodeAdapter = {
       });
 
     await ensureAnchorTaps(ctx);
-    const binary = await iouBinary(imagePath);
+    const binary = await iouBinary(imagePath, ctx.dir);
     const hasStartupConfig = await Bun.file(path.join(ctx.dir, 'startup-config.cfg')).exists();
     const args = buildIouArgs(ctx.spec.properties, applicationId, hasStartupConfig);
     // IOU's NETIO fabric lives under /tmp/netio<uid>. ubridge runs as root,

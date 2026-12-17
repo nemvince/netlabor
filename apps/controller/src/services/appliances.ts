@@ -47,6 +47,7 @@ import {
   setReplicaState,
   sourceForTarget,
   stageBlob,
+  stagedBlobPath,
   validateArtifact,
 } from './images.ts';
 import type { JobService } from './jobs.ts';
@@ -1352,21 +1353,37 @@ async function finishBuild(
       action = 'created';
     }
 
-    // The artifact already lives in the compute's image store.
     let replicaPath: string | null = null;
-    try {
-      const listing = await deps.agents.call(context.compute.id, (agent) => agent.image.list({}));
-      replicaPath =
-        listing.find(
-          (entry) => entry.sha256 === artifact.sha256 && entry.filename === imageFilename,
-        )?.path ??
-        listing.find((entry) => entry.sha256 === artifact.sha256)?.path ??
-        null;
-    } catch (error) {
-      deps.logger.warn('failed to locate the build artifact on its compute', {
-        buildId: context.buildId,
-        err: errorMessage(error),
-      });
+    if (deps.config.storageDriver === 'nfs') {
+      // The build compute wrote the artifact locally; the controller staged the
+      // shared NFS copy, then the local build artifact can be discarded.
+      replicaPath = stagedBlobPath(deps, artifact.sha256, imageFilename);
+      await deps.agents
+        .call(context.compute.id, (agent) =>
+          agent.image.delete({ sha256: artifact.sha256, localOnly: true }),
+        )
+        .catch((error: unknown) => {
+          deps.logger.warn('failed to remove the local build artifact', {
+            buildId: context.buildId,
+            err: errorMessage(error),
+          });
+        });
+    } else {
+      // The artifact already lives in the compute's image store.
+      try {
+        const listing = await deps.agents.call(context.compute.id, (agent) => agent.image.list({}));
+        replicaPath =
+          listing.find(
+            (entry) => entry.sha256 === artifact.sha256 && entry.filename === imageFilename,
+          )?.path ??
+          listing.find((entry) => entry.sha256 === artifact.sha256)?.path ??
+          null;
+      } catch (error) {
+        deps.logger.warn('failed to locate the build artifact on its compute', {
+          buildId: context.buildId,
+          err: errorMessage(error),
+        });
+      }
     }
     await setReplicaState(deps.db, imageId, context.compute.id, 'present', replicaPath);
 

@@ -71,10 +71,15 @@ export async function addRoute(
   else await runInNetns(netns, command, { allowFailure: true });
 }
 
-export async function addDefaultRoute(netns: string, gateway: string, dev: string): Promise<void> {
-  await runInNetns(netns, ['ip', 'route', 'add', 'default', 'via', gateway, 'dev', dev], {
-    allowFailure: true,
-  });
+export async function addDefaultRoute(
+  netns: string,
+  gateway: string,
+  dev: string,
+  src?: string,
+): Promise<void> {
+  const command = ['ip', 'route', 'replace', 'default', 'via', gateway, 'dev', dev];
+  if (src) command.push('src', src);
+  await runInNetns(netns, command, { allowFailure: true });
 }
 
 export async function deleteLink(name: string): Promise<void> {
@@ -145,6 +150,39 @@ export async function installNftRules(underlayInterface: string): Promise<void> 
   ];
   for (const rule of rules) {
     await run(['nft', 'add', 'rule', 'inet', NFT_TABLE, 'forward', ...rule.split(' ')], {
+      allowFailure: true,
+    });
+  }
+  await installDockerForwardRules(underlayInterface);
+}
+
+const NFT_RELAY_COMMENT = 'netlabor-relay';
+
+/**
+ * Docker's iptables-nft FORWARD chain has a drop policy that runs after the
+ * Netlabor base chain, so accepted relay packets still need an explicit
+ * accept in that chain when Docker is installed.
+ */
+async function installDockerForwardRules(underlayInterface: string): Promise<void> {
+  const listed = await run(['nft', '-a', 'list', 'chain', 'ip', 'filter', 'FORWARD'], {
+    allowFailure: true,
+  });
+  if (listed.code !== 0) return;
+  for (const line of listed.stdout.split('\n')) {
+    if (!line.includes(`comment "${NFT_RELAY_COMMENT}"`)) continue;
+    const handle = /# handle (\d+)/.exec(line)?.[1];
+    if (handle) {
+      await run(['nft', 'delete', 'rule', 'ip', 'filter', 'FORWARD', 'handle', handle], {
+        allowFailure: true,
+      });
+    }
+  }
+  const relayRules = [
+    `iifname "nbp*" oifname "${underlayInterface}" ip saddr 10.99.0.0/16 udp sport 50000-59999 accept comment "${NFT_RELAY_COMMENT}"`,
+    `iifname "${underlayInterface}" oifname "nbp*" ip daddr 10.99.0.0/16 udp dport 50000-59999 accept comment "${NFT_RELAY_COMMENT}"`,
+  ];
+  for (const rule of relayRules) {
+    await run(['nft', 'insert', 'rule', 'ip', 'filter', 'FORWARD', ...rule.split(' ')], {
       allowFailure: true,
     });
   }

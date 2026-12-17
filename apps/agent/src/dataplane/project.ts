@@ -138,12 +138,14 @@ export async function ensureProject(
     await addAddress(netns, 'uplink0', `${peerVethIp(slot)}/30`);
     await addAddress(netns, 'uplink0', `${projectIp}/32`);
     await setLinkUp(netns, 'uplink0');
-    await addDefaultRoute(netns, hostVethIp(slot), 'uplink0');
+    await addDefaultRoute(netns, hostVethIp(slot), 'uplink0', projectIp);
     await addRoute(null, `${projectIp}/32`, hostEnd);
   } else {
-    // Reuse the namespace but make sure the host route exists.
+    // Reuse the namespace but repair the host route and the project-IP source
+    // selection used by relay UDP sockets.
     await setLinkUp(null, hostEnd).catch(() => undefined);
     await addRoute(null, `${projectIp}/32`, hostEnd);
+    await addDefaultRoute(netns, hostVethIp(slot), 'uplink0', projectIp);
   }
 
   await enableIpForwarding();

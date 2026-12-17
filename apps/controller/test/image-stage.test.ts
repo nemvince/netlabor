@@ -36,4 +36,13 @@ describe('stageBlob permissions', () => {
     const target = await stageBlob(deps('nfs', nfs), part, sha, 'disk-nfs.img');
     expect((await stat(target)).mode & 0o777).toBe(0o644);
   });
+
+  test('makes IOU blobs executable on shared stores', async () => {
+    const nfs = path.join(root, 'nfs-iou');
+    await mkdir(nfs, { recursive: true });
+    const part = path.join(root, 'part-iou');
+    await writeFile(part, 'elf', { mode: 0o600 });
+    const target = await stageBlob(deps('nfs', nfs), part, sha, 'iou.bin', 0o755);
+    expect((await stat(target)).mode & 0o777).toBe(0o755);
+  });
 });

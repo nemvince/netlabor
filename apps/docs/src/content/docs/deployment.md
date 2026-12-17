@@ -302,10 +302,9 @@ sudo -u netlabor-controller env \
 Remove `--dry-run` after checking the mapping. Images not understood by the importer can be uploaded
 through **Library → Images** and selected in a template.
 
-Online appliance builds write into the same image directory. The workers mount the export
-read-only, so build on the head node (or give the builder a writable mount and export it with
-`all_squash` mapped to the controller uid). Otherwise the build job fails with a permission error
-and leaves the shared store untouched.
+Online appliance builds write the finished artifact to the build compute's local image store. The
+controller downloads it and writes the shared NFS copy itself, so workers with read-only mounts can
+build too. The local artifact is removed after the shared copy is staged.
 
 ## 7. Single sign-on
 

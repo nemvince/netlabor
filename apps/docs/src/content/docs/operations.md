@@ -155,11 +155,9 @@ Weak NFS permissions are the usual failure: the emulator account cannot read a
 `0700` directory, and `root_squash` means root on a worker cannot read or delete
 files owned by `netlabor-controller`. Keep the tree `0755`/`0644`.
 
-Appliance builds write new image files into the active image root. With the
-recommended read-only worker mounts they cannot build; either build on the head
-node (with a writable local export) or mount the export writable on the builder
-and export it with `all_squash` mapped to the controller uid, so the files stay
-owned by the account that later prunes them.
+Appliance builds write the finished artifact to the build compute's local image
+store. The controller downloads it and stages the shared NFS copy itself, so
+workers with read-only mounts can build too.
 
 Only the template images belong on the shared export. Node disks, logs, and
 captures stay on each compute and should sit on fast local storage: set

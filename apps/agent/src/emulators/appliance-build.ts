@@ -398,39 +398,18 @@ async function syncFile(filePath: string): Promise<void> {
   }
 }
 
-/** Active image root: shared NFS when configured, otherwise the local store. */
-async function imageRoot(config: AgentConfig): Promise<string> {
-  if (config.storageDriver !== 'nfs') return config.imageDir;
-  if (!config.nfsImageDir) {
-    throw new AppError('CAPABILITY_UNSUPPORTED', 'NB_NFS_IMAGE_DIR is not configured');
-  }
-  let directory = false;
-  try {
-    directory = (await stat(config.nfsImageDir)).isDirectory();
-  } catch {
-    throw new AppError(
-      'CAPABILITY_UNSUPPORTED',
-      `NFS image directory ${config.nfsImageDir} is not mounted`,
-    );
-  }
-  if (!directory) {
-    throw new AppError(
-      'CAPABILITY_UNSUPPORTED',
-      `NFS image directory ${config.nfsImageDir} is not a directory`,
-    );
-  }
-  return config.nfsImageDir;
-}
-
-/** Hash the build disk and atomically move it to `<root>/<sha256>/<name>`. */
+/**
+ * Hash the build disk and atomically move it to the local image store. NFS
+ * workers mount the shared store read-only; the controller pulls the blob and
+ * stages it into the shared store itself.
+ */
 async function storeArtifact(
   config: AgentConfig,
   diskPath: string,
   artifactName: string,
 ): Promise<ApplianceBuildArtifact> {
   const sha256 = await hashFile(diskPath);
-  const root = await imageRoot(config);
-  const directory = path.join(root, sha256);
+  const directory = path.join(config.imageDir, sha256);
   await mkdir(directory, { recursive: true, mode: 0o755 });
   const target = path.join(directory, artifactName);
   const temp = path.join(directory, `.partial-${process.pid}-${Date.now()}`);

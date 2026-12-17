@@ -52,7 +52,7 @@ import type { AgentEvents } from './events.ts';
 import { listNetlaborBridges, listNetns } from './netns/netns.ts';
 import { collectStats } from './services/stats.ts';
 import type { ProjectRegistry } from './state.ts';
-import { deleteImage, ensureImage, listImages } from './storage/images.ts';
+import { deleteImage, deleteLocalImage, ensureImage, listImages } from './storage/images.ts';
 import { analyzeCapture, searchFields } from './wireshark/analyze.ts';
 
 export interface AgentContext {
@@ -302,7 +302,8 @@ export function createAgentRouter(ctx: AgentContext) {
       }),
       list: os.image.list.handler(async () => listImages(ctx.config)),
       delete: os.image.delete.handler(async ({ input }) => {
-        await deleteImage(ctx.config, input.sha256);
+        if (input.localOnly) await deleteLocalImage(ctx.config, input.sha256);
+        else await deleteImage(ctx.config, input.sha256);
         ctx.events.emit({ type: 'agent.image.removed', payload: { sha256: input.sha256 } });
         return { ok: true as const };
       }),

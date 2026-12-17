@@ -562,7 +562,7 @@ export const agentRouter = {
         ),
       ),
     delete: proc('Delete an image replica')
-      .input(z.object({ sha256: z.string() }))
+      .input(z.object({ sha256: z.string(), localOnly: z.boolean().optional() }))
       .output(Ok),
   },
 

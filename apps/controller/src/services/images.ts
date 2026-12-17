@@ -276,6 +276,7 @@ export async function stageBlob(
   partPath: string,
   sha256: string,
   filename: string,
+  mode = 0o644,
 ): Promise<string> {
   if (deps.config.storageDriver === 'nfs') {
     const root = nfsRoot(deps);
@@ -297,7 +298,7 @@ export async function stageBlob(
     const temp = path.join(directory, `.tmp-${process.pid}-${Date.now()}`);
     await copyFile(partPath, temp);
     // Uploads start 0600; computes and the emulator account must be able to read.
-    await chmod(temp, 0o644);
+    await chmod(temp, mode);
     await syncToDisk(temp);
     await rename(temp, target);
     return target;
@@ -307,7 +308,7 @@ export async function stageBlob(
   await mkdir(path.dirname(target), { recursive: true, mode: 0o755 });
   const temp = `${target}.tmp-${process.pid}-${Date.now()}`;
   await copyFile(partPath, temp);
-  await chmod(temp, 0o644);
+  await chmod(temp, mode);
   await syncToDisk(temp);
   await rename(temp, target);
   return target;
@@ -573,7 +574,13 @@ export async function createImageFromUpload(
   }
 
   const metadata = await validateArtifact(deps, input.kind, partPath);
-  const stagedPath = await stageBlob(deps, partPath, sha256, filename);
+  const stagedPath = await stageBlob(
+    deps,
+    partPath,
+    sha256,
+    filename,
+    input.kind === 'iou' ? 0o755 : 0o644,
+  );
 
   const id = newId();
   const size = (await stat(stagedPath)).size;

@@ -198,16 +198,13 @@ export async function createLink(deps: LinkDeps, spec: AgentLinkSpec): Promise<A
           ).catch(() => undefined);
         }
       }
-      if (endpoint.anchor.kind === 'tap' && endpoint.anchor.name) {
-        await sendUbridge(client, `bridge add_nio_tap ${bridge} ${endpoint.anchor.name}`, {
-          context: `link ${spec.linkId} tap anchor`,
-        });
-        anchors.push(endpoint.anchor.name);
-        continue;
-      }
-      if (endpoint.anchor.kind === 'veth' && endpoint.anchor.name) {
-        // Kernel interface: enslave it to a kernel bridge and relay through a TAP
-        // so that ubridge never competes for the interface.
+      if (
+        (endpoint.anchor.kind === 'tap' || endpoint.anchor.kind === 'veth') &&
+        endpoint.anchor.name
+      ) {
+        // QEMU owns its TAP fd and a veth cannot be opened by ubridge; enslave
+        // either kernel interface to a kernel bridge and relay through a TAP
+        // that ubridge can open.
         await sendUbridge(client, `brctl create ${names.kernelBridge}`, {
           allow: [/File exists/i, /already exist/i],
           context: `link ${spec.linkId} relay bridge`,
