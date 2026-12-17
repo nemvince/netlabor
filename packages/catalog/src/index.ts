@@ -7,7 +7,7 @@ import type { Logger } from '@netlabor/shared';
 import type { SQL } from 'bun';
 import { catalogOsImages } from './os-images.ts';
 import { catalogSymbols } from './symbols.ts';
-import { catalogTemplates } from './templates.ts';
+import { catalogTemplates, retiredCatalogTemplateIds } from './templates.ts';
 
 export * from './fault-catalog.ts';
 export * from './marketplace.ts';
@@ -36,6 +36,13 @@ export async function seedCatalog(db: SQL, options?: { logger?: Logger }): Promi
         template.requiredImages,
         template.faults,
       ],
+    );
+  }
+  if (retiredCatalogTemplateIds.length > 0) {
+    await db.unsafe(
+      `UPDATE templates SET deleted_at = now()
+        WHERE builtin = true AND deleted_at IS NULL AND id = ANY($1::uuid[])`,
+      [retiredCatalogTemplateIds],
     );
   }
   for (const osImage of catalogOsImages) {

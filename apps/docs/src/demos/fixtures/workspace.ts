@@ -47,12 +47,55 @@ function catalogTemplate(name: string): TemplateRow {
   };
 }
 
+/** Local fixture row for the retired built-in desktop template used by docs demos. */
+function debianCloudDesktopTemplate(): TemplateRow {
+  const base = catalogTemplate('Linux VM');
+  return {
+    ...base,
+    id: '0190c4a0-0000-7000-8000-00000000000d',
+    name: 'Debian 13 cloud desktop',
+    symbol: 'pc',
+    defaultNameFormat: 'debian-gui-{index}',
+    properties: {
+      ...base.properties,
+      platform: 'x86_64',
+      ram: 2048,
+      cpus: 2,
+      adapters: 1,
+      adapterType: 'virtio-net-pci',
+      consoleType: 'vnc',
+      consoleAutoStart: false,
+      disks: { hda: { sizeBytes: 32212254720 } },
+      machineType: 'q35',
+      cloudInitEnabled: true,
+      cloudInitVariant: 'desktop',
+      osFamily: 'debian',
+      cloudInitPassword: '',
+      cloudInitHostname: '',
+      cloudInitNetworkMode: 'dhcp',
+      cloudInitIpAddress: '',
+      cloudInitGateway: '',
+      cloudInitDns: '',
+      cloudInitSshKey: '',
+      cloudInitAutoLogin: true,
+    },
+    requiredImages: [
+      {
+        name: 'Debian 13 genericcloud qcow2',
+        kind: 'qemu',
+        filenamePattern: 'debian-13-genericcloud-amd64.qcow2',
+      },
+    ],
+    faults: [],
+  };
+}
+
 /** The four rows the palette lists, in the same shape `templates.list` returns. */
 export const templates: TemplateRow[] = [
   catalogTemplate('Ethernet switch'),
   catalogTemplate('IOU L3 router'),
   catalogTemplate('VPCS'),
-  catalogTemplate('Debian 13 cloud desktop'),
+  debianCloudDesktopTemplate(),
 ];
 
 const templateByName = new Map(templates.map((template) => [template.name, template]));

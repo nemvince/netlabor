@@ -25,6 +25,9 @@ function networkConfig(properties: Record<string, unknown>): string {
       '    match:',
       '      name: "en*"',
       '    dhcp4: true',
+      // Keep boot and cloud-init moving when no DHCP server answers; the
+      // interface still picks up a lease if one appears later.
+      '    optional: true',
       '',
     ].join('\n');
   }
@@ -40,7 +43,14 @@ function networkConfig(properties: Record<string, unknown>): string {
           .map((entry) => entry.trim())
           .filter(Boolean)
       : [];
-  const lines = ['version: 2', 'ethernets:', '  primary:', '    match:', '      name: "en*"'];
+  const lines = [
+    'version: 2',
+    'ethernets:',
+    '  primary:',
+    '    match:',
+    '      name: "en*"',
+    '    optional: true',
+  ];
   lines.push('    addresses:', `      - ${quoted(address)}`);
   const gateway =
     typeof properties.cloudInitGateway === 'string' ? properties.cloudInitGateway.trim() : '';
@@ -114,6 +124,14 @@ function userData(ctx: NodeContext, properties: Record<string, unknown>): string
   if (desktop) {
     lines.push(
       'write_files:',
+      // Keep first-boot desktop package installs from retrying an unreachable
+      // mirror for minutes when the guest has no internet access.
+      '  - path: /etc/apt/apt.conf.d/99-netlabor-timeouts',
+      '    permissions: "0644"',
+      '    content: |',
+      '      Acquire::http::Timeout "10";',
+      '      Acquire::https::Timeout "10";',
+      '      Acquire::Retries "0";',
       '  - path: /etc/lightdm/lightdm.conf.d/60-logind.conf',
       '    permissions: "0644"',
       '    content: |',

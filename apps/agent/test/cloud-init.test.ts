@@ -13,6 +13,7 @@ describe('cloud-init seed content', () => {
     expect(seed.userData.startsWith('#cloud-config\n')).toBe(true);
     expect(seed.userData).toContain('name: "railink"');
     expect(seed.networkConfig).toContain('dhcp4: true');
+    expect(seed.networkConfig).toContain('optional: true');
     expect(seed.metaData).toMatch(/^instance-id: node-1-[0-9a-f]{12}\n/);
   });
 
@@ -43,6 +44,25 @@ describe('cloud-init seed content', () => {
     const first = cloudInitSeed(context({ cloudInitUserData: '#cloud-config\na: 1\n' }));
     const second = cloudInitSeed(context({ cloudInitUserData: '#cloud-config\na: 2\n' }));
     expect(first.metaData).not.toBe(second.metaData);
+  });
+
+  test('desktop seeds bound apt retries so offline first boot can finish', () => {
+    const seed = cloudInitSeed(context({ cloudInitVariant: 'desktop' }));
+    expect(seed.userData).toContain('99-netlabor-timeouts');
+    expect(seed.userData).toContain('Acquire::Retries "0";');
+  });
+
+  test('static network config stays non-blocking and keeps its route', () => {
+    const seed = cloudInitSeed(
+      context({
+        cloudInitNetworkMode: 'static',
+        cloudInitIpAddress: '10.0.0.10/24',
+        cloudInitGateway: '10.0.0.1',
+      }),
+    );
+    expect(seed.networkConfig).toContain('optional: true');
+    expect(seed.networkConfig).toContain('10.0.0.10/24');
+    expect(seed.networkConfig).toContain('via: "10.0.0.1"');
   });
 
   test('custom meta-data is used without synthesising an instance-id', () => {
