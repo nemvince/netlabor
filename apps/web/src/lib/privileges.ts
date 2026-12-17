@@ -15,6 +15,7 @@ const GROUP_LABELS: Record<string, string> = {
   drawing: 'Drawing',
   template: 'Template',
   image: 'Image',
+  upload: 'Uploads',
   compute: 'Compute',
   snapshot: 'Snapshot',
   fault: 'Fault',

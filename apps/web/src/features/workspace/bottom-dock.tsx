@@ -297,7 +297,7 @@ export function BottomDock({
                   ) : tab.kind === 'tool' ? (
                     <div className="h-full overflow-y-auto px-3 pb-3">
                       <Suspense fallback={null}>
-                        <ToolPanel tool={tab.toolId} />
+                        <ToolPanel tool={tab.toolId} projectId={projectId} />
                       </Suspense>
                     </div>
                   ) : (

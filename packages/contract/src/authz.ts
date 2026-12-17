@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 export const PRIVILEGES = [
   'project.read',
+  'project.create',
   'project.write',
   'project.delete',
   'project.members',
@@ -34,6 +35,7 @@ export const PRIVILEGES = [
   'settings.write',
   'user.read',
   'user.write',
+  'upload.write',
   'audit.read',
   'mcp.use',
 ] as const;
@@ -47,6 +49,7 @@ export const ROLE_NAMES = [
   'owner',
   'viewer',
   'auditor',
+  'student',
   'pending',
 ] as const;
 export type RoleName = (typeof ROLE_NAMES)[number];
@@ -64,10 +67,12 @@ export const BUILTIN_ROLES: Record<RoleName, readonly Privilege[]> = {
     'fault.write',
     'image.sync',
     'image.write',
+    'upload.write',
     'mcp.use',
   ],
   editor: [
     'project.read',
+    'project.create',
     'project.write',
     'project.open',
     'node.read',
@@ -84,6 +89,7 @@ export const BUILTIN_ROLES: Record<RoleName, readonly Privilege[]> = {
     'template.read',
     'template.write',
     'image.read',
+    'upload.write',
     'compute.read',
     'snapshot.read',
     'snapshot.write',
@@ -138,6 +144,15 @@ export const BUILTIN_ROLES: Record<RoleName, readonly Privilege[]> = {
     'user.read',
     'audit.read',
   ],
+  /** Students create their own projects and get owner rights only on those. */
+  student: [
+    'project.read',
+    'project.create',
+    'template.read',
+    'image.read',
+    'upload.write',
+    'compute.read',
+  ],
   /** Auto-created SSO accounts wait here until an administrator grants a role. */
   pending: [],
 };
@@ -149,6 +164,7 @@ export const GLOBAL_ROLE_NAMES: readonly RoleName[] = [
   'editor',
   'viewer',
   'auditor',
+  'student',
   'pending',
 ];
 export const PROJECT_ROLE_NAMES: readonly RoleName[] = [
@@ -172,7 +188,8 @@ export type ProjectScopeResolver =
   | 'drawing'
   | 'marker'
   | 'snapshot'
-  | 'template';
+  | 'template'
+  | 'network';
 
 export interface AuthzMeta {
   /** Defaults to `any`: privilege presence decides, authentication is implied. */
@@ -200,6 +217,7 @@ export const AuthzMetaSchema = z.object({
       'marker',
       'snapshot',
       'template',
+      'network',
     ])
     .optional(),
   also: z.array(z.enum(PRIVILEGES)).optional(),

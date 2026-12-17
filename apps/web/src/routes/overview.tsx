@@ -48,7 +48,7 @@ function QuickLink({
 export function OverviewPage() {
   const { can } = useMe();
   const health = useQuery(orpc.health.ping.queryOptions({ input: {} }));
-  const canReadProjects = can('project.read');
+  const canReadProjects = can('project.read') || can('project.create');
   const projects = useQuery({
     ...orpc.projects.list.queryOptions({
       input: { limit: 6, offset: 0, includeClosed: true },
@@ -107,7 +107,7 @@ export function OverviewPage() {
           <header className="border-b px-4 py-2.5" style={{ borderColor: 'var(--color-rule)' }}>
             <h2 className="text-[13px] font-semibold">Jump back in</h2>
           </header>
-          {can('project.read') ? (
+          {can('project.read') || can('project.create') ? (
             <QuickLink
               to="/projects"
               icon={Network}

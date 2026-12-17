@@ -282,6 +282,7 @@ async function resolveProject(
 ): Promise<ResolvedProject> {
   if (input.projectId) {
     const project = await getProject(deps.db, input.projectId);
+    requirePrivilegeFor(auth, 'project.write', project.id);
     if (input.name && input.name !== project.name) {
       throw new AppError('BAD_REQUEST', 'name cannot rename an existing project');
     }
@@ -292,7 +293,7 @@ async function resolveProject(
 
   const visible = await visibleProjectIds(deps.db, auth);
   if (visible !== 'all' && visible.length === 0) {
-    return createNamedProject(deps, userId, input);
+    return createNamedProject(deps, userId, auth, input);
   }
   const rows = await deps.db.unsafe<{ id: string }[]>(
     `SELECT id FROM projects
@@ -303,9 +304,10 @@ async function resolveProject(
     throw new AppError('CONFLICT', 'project name is ambiguous; pass projectId');
   }
   const found = rows[0];
-  if (!found) return createNamedProject(deps, userId, input);
+  if (!found) return createNamedProject(deps, userId, auth, input);
 
   const project = await getProject(deps.db, found.id);
+  requirePrivilegeFor(auth, 'project.write', project.id);
   await requireUnlocked(deps.db, project.id);
   return { project, created: false, scope: project.id };
 }
@@ -313,9 +315,11 @@ async function resolveProject(
 async function createNamedProject(
   deps: AppDeps,
   userId: string,
+  auth: AuthInfo,
   input: ProjectApplyInput,
 ): Promise<ResolvedProject> {
   if (!input.name) throw new AppError('BAD_REQUEST', 'name or projectId is required');
+  requirePrivilegeFor(auth, 'project.create', null);
   const project = await createProject(deps, userId, {
     name: input.name,
     description: input.description ?? null,
@@ -324,7 +328,7 @@ async function createNamedProject(
     autoClose: false,
     autoStart: false,
   });
-  return { project, created: true, scope: null };
+  return { project, created: true, scope: project.id };
 }
 
 export async function applyProject(

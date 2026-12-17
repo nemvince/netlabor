@@ -16,6 +16,7 @@ import {
   migration_0010_group_owners,
   migration_0011_group_sso_source,
   migration_0012_network_book,
+  migration_0013_project_networks,
 } from './migrations.generated.ts';
 
 export interface Migration {
@@ -36,4 +37,5 @@ export const MIGRATIONS: Migration[] = [
   { version: '0010_group_owners.sql', sql: migration_0010_group_owners },
   { version: '0011_group_sso_source.sql', sql: migration_0011_group_sso_source },
   { version: '0012_network_book.sql', sql: migration_0012_network_book },
+  { version: '0013_project_networks.sql', sql: migration_0013_project_networks },
 ];

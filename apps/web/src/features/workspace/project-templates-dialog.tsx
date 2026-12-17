@@ -38,9 +38,10 @@ export function ProjectTemplatesDialog({
   project: { id: string; name: string };
   onOpenChange: (open: boolean) => void;
 }) {
-  const { can } = useMe();
+  const { me, can } = useMe();
   const navigate = useNavigate();
-  const canWrite = can('project.write');
+  const canCapture = can('project.export');
+  const canApply = can('project.create');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
@@ -76,6 +77,7 @@ export function ProjectTemplatesDialog({
       toast.success(`Project ${created.name} created from the template.`);
       invalidateTemplates();
       void queryClient.invalidateQueries({ queryKey: orpc.projects.list.key() });
+      void queryClient.invalidateQueries({ queryKey: orpc.auth.me.key() });
       onOpenChange(false);
       void navigate({ to: '/projects/$projectId', params: { projectId: created.id } });
     },
@@ -164,7 +166,7 @@ export function ProjectTemplatesDialog({
                     <span className="flex items-center justify-end gap-1">
                       <Button
                         type="button"
-                        disabled={!canWrite || pending}
+                        disabled={!canApply || pending}
                         title="Create a project from this template"
                         onClick={() => {
                           setApplyTemplateId(template.id);
@@ -190,7 +192,11 @@ export function ProjectTemplatesDialog({
                       ) : (
                         <Button
                           type="button"
-                          disabled={!canWrite || pending}
+                          disabled={
+                            (!(me?.roles.includes('admin') === true) &&
+                              template.createdBy !== me?.id) ||
+                            pending
+                          }
                           title={`Delete ${template.name}`}
                           aria-label={`Delete ${template.name}`}
                           onClick={() => setDeleteConfirmId(template.id)}
@@ -236,7 +242,7 @@ export function ProjectTemplatesDialog({
             />
           </Field>
           <div className="flex justify-end">
-            <Button type="submit" disabled={!canWrite || pending} variant="default" size="xs">
+            <Button type="submit" disabled={!canCapture || pending} variant="default" size="xs">
               {create.isPending ? 'Capturing…' : 'Create template'}
             </Button>
           </div>
@@ -280,7 +286,7 @@ export function ProjectTemplatesDialog({
             </Field>
             <Button
               type="button"
-              disabled={!canWrite || pending || applyTemplateId === ''}
+              disabled={!canApply || pending || applyTemplateId === ''}
               onClick={submitApply}
               variant="outline"
               size="xs"

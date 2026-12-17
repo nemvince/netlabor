@@ -9,6 +9,10 @@ import { isSecureOrigin } from '../config.ts';
 
 const MIN_PASSWORD_LENGTH = 12;
 
+/** Verified against when a username does not exist so login timing matches. */
+const DUMMY_PASSWORD_HASH =
+  '$argon2id$v=19$m=65536,t=2,p=1$mPTlRpTVxRZBvAWOmTmczzzS+adcJEoaWhnvHMNnKaY$2ut8k4LgHZJSkm4X04T1K5SHoE/SoFEoeEzfwvj0DV8';
+
 export interface SessionCreated {
   token: string;
   sessionId: string;
@@ -42,7 +46,10 @@ export async function verifyCredentials(
     [username.toLowerCase()],
   );
   const user = rows[0];
-  if (!user?.password_hash) throw new AppError('UNAUTHORIZED', 'invalid username or password');
+  if (!user?.password_hash) {
+    await Bun.password.verify(password, DUMMY_PASSWORD_HASH).catch(() => false);
+    throw new AppError('UNAUTHORIZED', 'invalid username or password');
+  }
   const ok = await Bun.password.verify(password, user.password_hash);
   if (!ok) throw new AppError('UNAUTHORIZED', 'invalid username or password');
   if (!user.is_active) throw new AppError('FORBIDDEN', 'account is disabled');

@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import {
   ArrowsLeftRightIcon as ArrowLeftRight,
@@ -24,6 +25,7 @@ import {
   splitSubnets,
   type VlsmRequirement,
 } from './ipv4.ts';
+import { orpc } from '../../lib/api.ts';
 import { NetworksTool, RememberNetworkButton } from './network-book.tsx';
 import { TOOL_TABS, type ToolTab } from './tool-tabs.ts';
 import { Button } from '@netlabor/ui/components/button';
@@ -86,7 +88,7 @@ function Stat({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-function SubnetSplitter() {
+function SubnetSplitter({ projectId }: { projectId: string | null }) {
   const [baseInput, setBaseInput] = useState('10.0.0.0/16');
   const [newPrefix, setNewPrefix] = useState('24');
   const [limit, setLimit] = useState('256');
@@ -222,7 +224,10 @@ function SubnetSplitter() {
                     {row.usable.toLocaleString()}
                   </Td>
                   <Td align="right">
-                    <RememberNetworkButton cidr={networkLabel(row.network, row.prefix)} />
+                    <RememberNetworkButton
+                      cidr={networkLabel(row.network, row.prefix)}
+                      projectId={projectId}
+                    />
                   </Td>
                 </Tr>
               ))}
@@ -236,7 +241,7 @@ function SubnetSplitter() {
 
 type RequirementRow = VlsmRequirement & { id: string };
 
-function VlsmPlanner() {
+function VlsmPlanner({ projectId }: { projectId: string | null }) {
   const [baseInput, setBaseInput] = useState('10.0.0.0/24');
   const [requirements, setRequirements] = useState<RequirementRow[]>([
     { id: 'lan', name: 'LAN', request: '100' },
@@ -401,6 +406,7 @@ function VlsmPlanner() {
                       <RememberNetworkButton
                         cidr={networkLabel(row.network, row.prefix)}
                         name={row.name || undefined}
+                        projectId={projectId}
                       />
                     ) : (
                       '—'
@@ -416,7 +422,7 @@ function VlsmPlanner() {
   );
 }
 
-function IpCalculator() {
+function IpCalculator({ projectId }: { projectId: string | null }) {
   const [input, setInput] = useState('192.168.10.42/24');
   const result = useMemo(() => {
     try {
@@ -472,7 +478,10 @@ function IpCalculator() {
               value={rows.map(([key, value]) => `${key}: ${value}`).join('\n')}
               label="Copy values"
             />
-            <RememberNetworkButton cidr={networkLabel(network.network, network.prefix)} />
+            <RememberNetworkButton
+              cidr={networkLabel(network.network, network.prefix)}
+              projectId={projectId}
+            />
           </span>
         ) : undefined
       }
@@ -621,12 +630,12 @@ function OverlapCheck() {
 }
 
 /** One network tool, embedded by the standalone page and by workspace dock panes. */
-export function ToolPanel({ tool }: { tool: ToolTab }) {
-  if (tool === 'vlsm') return <VlsmPlanner />;
-  if (tool === 'calculator') return <IpCalculator />;
+export function ToolPanel({ tool, projectId }: { tool: ToolTab; projectId: string | null }) {
+  if (tool === 'vlsm') return <VlsmPlanner projectId={projectId} />;
+  if (tool === 'calculator') return <IpCalculator projectId={projectId} />;
   if (tool === 'overlap') return <OverlapCheck />;
-  if (tool === 'networks') return <NetworksTool />;
-  return <SubnetSplitter />;
+  if (tool === 'networks') return <NetworksTool projectId={projectId} />;
+  return <SubnetSplitter projectId={projectId} />;
 }
 
 export function ToolsPage() {
@@ -635,14 +644,26 @@ export function ToolsPage() {
   const view: ToolTab = TOOL_TABS.some((entry) => entry.id === search.tab)
     ? (search.tab as ToolTab)
     : 'splitter';
+  const projects = useQuery({
+    ...orpc.projects.list.queryOptions({
+      input: { limit: 200, offset: 0, includeClosed: true },
+    }),
+  });
+  const [projectId, setProjectId] = useState('');
+  useEffect(() => {
+    if (projectId !== '') return;
+    const first = projects.data?.[0]?.id;
+    if (first) setProjectId(first);
+  }, [projectId, projects.data]);
+  const scopedId = projectId === '' ? null : projectId;
 
   return (
     <Page>
       <PageHeader
         title="Network tools"
-        description="Subnet math without leaving the control plane. Calculators run in the browser; Networks are shared with every user."
+        description="Subnet math without leaving the control plane. Calculators run in the browser; saved Networks belong to the selected project."
       />
-      <div className="mt-4">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
         <TabBar
           label="Network tools"
           value={view}
@@ -655,21 +676,42 @@ export function ToolsPage() {
             })
           }
         />
+        <label
+          className="flex items-center gap-2 text-[11px]"
+          style={{ color: 'var(--color-ink-faint)' }}
+        >
+          <span>Project</span>
+          <Select
+            aria-label="Project for saved networks"
+            style={{ width: 220 }}
+            value={projectId}
+            onChange={(event) => setProjectId(event.target.value)}
+          >
+            {(projects.data ?? []).length === 0 ? (
+              <option value="">No projects available</option>
+            ) : null}
+            {(projects.data ?? []).map((project) => (
+              <option key={project.id} value={project.id}>
+                {project.name}
+              </option>
+            ))}
+          </Select>
+        </label>
       </div>
       <div className={view === 'splitter' ? undefined : 'hidden'}>
-        <SubnetSplitter />
+        <SubnetSplitter projectId={scopedId} />
       </div>
       <div className={view === 'vlsm' ? undefined : 'hidden'}>
-        <VlsmPlanner />
+        <VlsmPlanner projectId={scopedId} />
       </div>
       <div className={view === 'calculator' ? undefined : 'hidden'}>
-        <IpCalculator />
+        <IpCalculator projectId={scopedId} />
       </div>
       <div className={view === 'overlap' ? undefined : 'hidden'}>
         <OverlapCheck />
       </div>
       <div className={view === 'networks' ? undefined : 'hidden'}>
-        <NetworksTool />
+        <NetworksTool projectId={scopedId} />
       </div>
     </Page>
   );

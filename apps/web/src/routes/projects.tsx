@@ -47,13 +47,15 @@ function refetchProjects() {
   void queryClient.invalidateQueries({ queryKey: orpc.nodes.list.key() });
   void queryClient.invalidateQueries({ queryKey: orpc.links.list.key() });
   void queryClient.invalidateQueries({ queryKey: orpc.projects.stats.key() });
+  void queryClient.invalidateQueries({ queryKey: orpc.auth.me.key() });
 }
 
 export function ProjectsPage() {
   const { me, can } = useMe();
   const navigate = useNavigate();
-  const canRead = can('project.read');
+  const canRead = can('project.read') || can('project.create');
   const canWrite = can('project.write');
+  const canCreate = can('project.create') || canWrite;
   const canMembers = can('project.members');
   const [search, setSearch] = useState('');
   const deferredSearch = useDeferredValue(search.trim());
@@ -126,7 +128,7 @@ export function ProjectsPage() {
         description="A project owns one topology, one network namespace per compute, and its files."
         actions={
           <span className="flex items-center gap-2">
-            {canWrite ? (
+            {canCreate ? (
               <>
                 <Button
                   type="button"
@@ -223,7 +225,7 @@ export function ProjectsPage() {
             title="No projects match"
             description="Create a project, or clear the search and status filters."
             action={
-              canWrite ? (
+              canCreate ? (
                 <Button
                   type="button"
                   onClick={() => setCreateOpen(true)}

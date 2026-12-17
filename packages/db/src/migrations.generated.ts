@@ -35,3 +35,6 @@ export const migration_0011_group_sso_source =
 
 export const migration_0012_network_book =
   "-- Shared IPv4 network inventory for the network tools: global across projects\n-- and visible to every signed-in user, with an optional comment per network.\n\nCREATE TABLE IF NOT EXISTS saved_networks (\n  id uuid PRIMARY KEY,\n  name text NOT NULL,\n  cidr text NOT NULL UNIQUE,\n  comment text NOT NULL DEFAULT '',\n  created_by uuid REFERENCES users(id) ON DELETE SET NULL,\n  created_at timestamptz NOT NULL DEFAULT now(),\n  updated_at timestamptz NOT NULL DEFAULT now()\n);\n\nCREATE INDEX IF NOT EXISTS saved_networks_created_by_idx ON saved_networks(created_by);\n";
+
+export const migration_0013_project_networks =
+  '-- Scope the saved network inventory per project instead of globally.\n-- Existing global rows have no project owner and stay unassigned (invisible).\n\nALTER TABLE saved_networks\n  ADD COLUMN IF NOT EXISTS project_id uuid REFERENCES projects(id) ON DELETE CASCADE;\n\nALTER TABLE saved_networks DROP CONSTRAINT IF EXISTS saved_networks_cidr_key;\n\nCREATE UNIQUE INDEX IF NOT EXISTS saved_networks_project_cidr_idx\n  ON saved_networks (project_id, cidr) WHERE project_id IS NOT NULL;\nCREATE INDEX IF NOT EXISTS saved_networks_project_idx ON saved_networks (project_id);\n';

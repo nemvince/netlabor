@@ -6,7 +6,9 @@ import { createNetwork, deleteNetwork, listNetworks, updateNetwork } from '../se
 export function networkRoutes(os: Implementer) {
   return {
     networks: {
-      list: os.networks.list.handler(async ({ context }) => listNetworks(context.db)),
+      list: os.networks.list.handler(async ({ input, context }) =>
+        listNetworks(context.db, input.projectId),
+      ),
       create: os.networks.create.handler(async ({ input, context }) =>
         createNetwork(context.db, context.auth.user?.id ?? '', input),
       ),
@@ -14,7 +16,7 @@ export function networkRoutes(os: Implementer) {
         updateNetwork(context.db, input),
       ),
       delete: os.networks.delete.handler(async ({ input, context }) => {
-        await deleteNetwork(context.db, input.id);
+        await deleteNetwork(context.db, input.id, input.projectId);
         return { ok: true as const };
       }),
     },

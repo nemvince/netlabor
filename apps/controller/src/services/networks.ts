@@ -11,6 +11,7 @@ import type { SQL } from 'bun';
 
 interface NetworkRecord {
   id: string;
+  project_id: string;
   name: string;
   cidr: string;
   comment: string;
@@ -21,7 +22,7 @@ interface NetworkRecord {
 }
 
 const NETWORK_SELECT = `
-  SELECT n.id, n.name, n.cidr, n.comment, n.created_by,
+  SELECT n.id, n.project_id, n.name, n.cidr, n.comment, n.created_by,
          COALESCE(u.display_name, u.username) AS created_by_name,
          n.created_at, n.updated_at
     FROM saved_networks n
@@ -30,6 +31,7 @@ const NETWORK_SELECT = `
 function toRow(record: NetworkRecord): SavedNetworkRow {
   return {
     id: record.id,
+    projectId: record.project_id,
     name: record.name,
     cidr: record.cidr,
     comment: record.comment,
@@ -59,15 +61,19 @@ export function canonicalCidr(value: string): string {
   return `${[network >>> 24, (network >>> 16) & 255, (network >>> 8) & 255, network & 255].join('.')}/${prefix}`;
 }
 
-export async function listNetworks(db: SQL): Promise<SavedNetworkRow[]> {
+export async function listNetworks(db: SQL, projectId: string): Promise<SavedNetworkRow[]> {
   const rows = await db.unsafe<NetworkRecord[]>(
-    `${NETWORK_SELECT} ORDER BY n.created_at ASC, n.name ASC`,
+    `${NETWORK_SELECT} WHERE n.project_id = $1 ORDER BY n.created_at ASC, n.name ASC`,
+    [projectId],
   );
   return rows.map(toRow);
 }
 
-async function getNetwork(db: SQL, id: string): Promise<SavedNetworkRow> {
-  const rows = await db.unsafe<NetworkRecord[]>(`${NETWORK_SELECT} WHERE n.id = $1`, [id]);
+async function getNetwork(db: SQL, id: string, projectId: string): Promise<SavedNetworkRow> {
+  const rows = await db.unsafe<NetworkRecord[]>(
+    `${NETWORK_SELECT} WHERE n.id = $1 AND n.project_id = $2`,
+    [id, projectId],
+  );
   const record = rows[0];
   if (!record) throw new AppError('NOT_FOUND', 'saved network not found');
   return toRow(record);
@@ -89,47 +95,47 @@ export async function createNetwork(
   const comment = input.comment?.trim() ?? '';
   if (comment.length > 2000) throw new AppError('BAD_REQUEST', 'Comment is too long.');
   const existing = await db.unsafe<{ id: string }[]>(
-    'SELECT id FROM saved_networks WHERE cidr = $1',
-    [cidr],
+    'SELECT id FROM saved_networks WHERE project_id = $1 AND cidr = $2',
+    [input.projectId, cidr],
   );
-  if (existing[0]) throw new AppError('CONFLICT', `${cidr} is already saved.`);
+  if (existing[0]) throw new AppError('CONFLICT', `${cidr} is already saved in this project.`);
   const id = newId();
   await db.unsafe(
-    `INSERT INTO saved_networks (id, name, cidr, comment, created_by)
-     VALUES ($1, $2, $3, $4, $5)`,
-    [id, name, cidr, comment, userId],
+    `INSERT INTO saved_networks (id, project_id, name, cidr, comment, created_by)
+     VALUES ($1, $2, $3, $4, $5, $6)`,
+    [id, input.projectId, name, cidr, comment, userId],
   );
-  return getNetwork(db, id);
+  return getNetwork(db, id, input.projectId);
 }
 
 export async function updateNetwork(
   db: SQL,
   input: SavedNetworkUpdateInput,
 ): Promise<SavedNetworkRow> {
-  const existing = await getNetwork(db, input.id);
+  const existing = await getNetwork(db, input.id, input.projectId);
   const cidr = input.cidr === undefined ? existing.cidr : canonicalCidr(input.cidr);
   const name = input.name === undefined ? existing.name : cleanName(input.name, cidr);
   const comment = input.comment === undefined ? existing.comment : input.comment.trim();
   if (comment.length > 2000) throw new AppError('BAD_REQUEST', 'Comment is too long.');
   if (cidr !== existing.cidr) {
     const duplicate = await db.unsafe<{ id: string }[]>(
-      'SELECT id FROM saved_networks WHERE cidr = $1 AND id <> $2',
-      [cidr, input.id],
+      'SELECT id FROM saved_networks WHERE project_id = $1 AND cidr = $2 AND id <> $3',
+      [existing.projectId, cidr, input.id],
     );
-    if (duplicate[0]) throw new AppError('CONFLICT', `${cidr} is already saved.`);
+    if (duplicate[0]) throw new AppError('CONFLICT', `${cidr} is already saved in this project.`);
   }
   await db.unsafe(
     `UPDATE saved_networks SET name = $2, cidr = $3, comment = $4, updated_at = now()
-      WHERE id = $1`,
-    [input.id, name, cidr, comment],
+      WHERE id = $1 AND project_id = $5`,
+    [input.id, name, cidr, comment, input.projectId],
   );
-  return getNetwork(db, input.id);
+  return getNetwork(db, input.id, input.projectId);
 }
 
-export async function deleteNetwork(db: SQL, id: string): Promise<void> {
+export async function deleteNetwork(db: SQL, id: string, projectId: string): Promise<void> {
   const rows = await db.unsafe<{ id: string }[]>(
-    'DELETE FROM saved_networks WHERE id = $1 RETURNING id',
-    [id],
+    'DELETE FROM saved_networks WHERE id = $1 AND project_id = $2 RETURNING id',
+    [id, projectId],
   );
   if (!rows[0]) throw new AppError('NOT_FOUND', 'saved network not found');
 }

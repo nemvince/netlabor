@@ -69,7 +69,12 @@ interface NavItem {
 
 const PRIMARY: NavItem[] = [
   { to: '/', label: 'Overview', icon: LayoutDashboard },
-  { to: '/projects', label: 'Projects', icon: Network, requires: ['project.read'] },
+  {
+    to: '/projects',
+    label: 'Projects',
+    icon: Network,
+    requires: ['project.read', 'project.create'],
+  },
   { to: '/groups', label: 'Groups', icon: UsersThree },
   { to: '/computes', label: 'Computes', icon: Server, requires: ['compute.read'] },
   {

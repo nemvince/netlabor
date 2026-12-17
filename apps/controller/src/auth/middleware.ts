@@ -38,7 +38,7 @@ function readMeta(procedure: unknown): { authz: AuthzMeta } | null {
 }
 
 const MUTATING_SEGMENT =
-  /^(create|update|delete|set|setPrivileges|start|stop|suspend|reload|reset|resetConsole|lock|unlock|open|close|duplicate|import|export|apply|inject|clear|revoke|rotate|rotateToken|prune|sync|write|restore|isolate|unisolate|cancel|complete|pull|ensure|exec|saveConfig)$/;
+  /^(create|createAdmin|createFromUpload|update|delete|set|setPassword|setPrivileges|start|stop|suspend|reload|reset|resetConsole|lock|unlock|open|close|duplicate|import|export|apply|inject|clear|clearLog|revoke|rotate|rotateToken|prune|sync|write|restore|isolate|unisolate|cancel|complete|pull|ensure|exec|saveConfig|change|logout|redeem|approve|reject|adopt|install|resize|upload|idlepc|template|post)$/;
 
 function isMutation(path: readonly string[]): boolean {
   const last = path[path.length - 1] ?? '';
@@ -101,6 +101,8 @@ async function resolveProjectId(
       return lookupProject(context, 'snapshots', fieldOf(input, 'id'));
     case 'template':
       return lookupProject(context, 'templates', fieldOf(input, 'id'));
+    case 'network':
+      return lookupProject(context, 'saved_networks', fieldOf(input, 'id'));
     default:
       return null;
   }
@@ -113,6 +115,7 @@ const PROJECT_TABLES: Record<string, true> = {
   markers: true,
   snapshots: true,
   templates: true,
+  saved_networks: true,
 };
 
 async function lookupProject(

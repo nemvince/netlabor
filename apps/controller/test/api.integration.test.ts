@@ -148,6 +148,97 @@ describeLive('controller API', () => {
     await admin.client.users.delete({ id: created.id });
   });
 
+  test('student role creates projects and stays isolated unless granted access', async () => {
+    const admin = makeClient();
+    await loginAs(admin.client, adminUser, adminPassword);
+    const roles = await admin.client.roles.list({});
+    const studentRole = roles.find((role) => role.name === 'student');
+    if (!studentRole) throw new Error('student role missing');
+
+    const suffix = Date.now().toString(36);
+    const makeStudent = async (label: string) => {
+      const username = `student-${label}-${suffix}`;
+      const created = await admin.client.users.create({
+        username,
+        password: 'student-password-1234',
+        isActive: true,
+        roleIds: [studentRole.id],
+        groupIds: [],
+      });
+      const session = makeClient();
+      await loginAs(session.client, username, 'student-password-1234');
+      return { id: created.id, session, projectId: '' };
+    };
+
+    const alice = await makeStudent('a');
+    const bob = await makeStudent('b');
+    try {
+      const create = (name: string, variables: Record<string, string> = {}) => ({
+        name,
+        variables,
+        autoOpen: false,
+        autoClose: false,
+        autoStart: false,
+      });
+      const aliceProject = await alice.session.client.projects.create(create(`alice-${suffix}`));
+      alice.projectId = aliceProject.id;
+      const bobProject = await bob.session.client.projects.create(create(`bob-${suffix}`));
+      bob.projectId = bobProject.id;
+
+      const bobList = await bob.session.client.projects.list({
+        limit: 200,
+        offset: 0,
+        includeClosed: true,
+      });
+      expect(bobList.map((project) => project.id)).toContain(bobProject.id);
+      expect(bobList.map((project) => project.id)).not.toContain(aliceProject.id);
+      await expect(bob.session.client.projects.get({ id: aliceProject.id })).rejects.toThrow();
+      await expect(
+        bob.session.client.projects.update({ id: aliceProject.id, name: 'stolen' }),
+      ).rejects.toThrow();
+      await expect(
+        bob.session.client.networks.list({ projectId: aliceProject.id }),
+      ).rejects.toThrow();
+
+      const viewerRole = roles.find((role) => role.name === 'viewer');
+      if (!viewerRole) throw new Error('viewer role missing');
+      await bob.session.client.grants.create({
+        projectId: bobProject.id,
+        subjectType: 'user',
+        subjectId: alice.id,
+        roleId: viewerRole.id,
+      });
+      const shared = await alice.session.client.projects.get({ id: bobProject.id });
+      expect(shared.id).toBe(bobProject.id);
+      await expect(
+        alice.session.client.projects.update({ id: bobProject.id, name: 'nope' }),
+      ).rejects.toThrow();
+
+      const editorRole = roles.find((role) => role.name === 'editor');
+      if (!editorRole) throw new Error('editor role missing');
+      await bob.session.client.grants.create({
+        projectId: bobProject.id,
+        subjectType: 'user',
+        subjectId: alice.id,
+        roleId: editorRole.id,
+      });
+      await expect(
+        alice.session.client.projects.update({ id: bobProject.id, ownerId: alice.id }),
+      ).rejects.toThrow(/project.members|FORBIDDEN/i);
+      const key = await alice.session.client.auth.apiKeys.create({
+        name: 'student-key',
+        scopes: ['project.write', 'project.create'],
+      });
+      expect(key.key.scopes).toContain('project.write');
+      await alice.session.client.auth.apiKeys.revoke({ id: key.key.id });
+    } finally {
+      await admin.client.projects.delete({ id: alice.projectId }).catch(() => undefined);
+      await admin.client.projects.delete({ id: bob.projectId }).catch(() => undefined);
+      await admin.client.users.delete({ id: alice.id }).catch(() => undefined);
+      await admin.client.users.delete({ id: bob.id }).catch(() => undefined);
+    }
+  });
+
   test('api keys authenticate oRPC calls', async () => {
     const admin = makeClient();
     await loginAs(admin.client, adminUser, adminPassword);

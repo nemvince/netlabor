@@ -16,7 +16,7 @@ import {
   sessionCookie,
   verifyCredentials,
 } from '../services/auth.ts';
-import { createBootstrapAdmin } from '../services/bootstrap.ts';
+import { setupFirstAdmin } from '../services/bootstrap.ts';
 import { createProvider, listProviders, updateProvider } from '../services/oidc.ts';
 import { getPreferences } from '../services/rbac.ts';
 
@@ -81,14 +81,8 @@ export function authRoutes(os: Implementer) {
         return { needsSetup: Number(rows[0]?.count ?? '0') === 0 };
       }),
       createAdmin: os.auth.setup.createAdmin.handler(async ({ input, context }) => {
-        const rows = await context.db.unsafe<{ count: string }[]>(
-          'SELECT count(*)::text AS count FROM users',
-        );
-        if (Number(rows[0]?.count ?? '0') > 0) {
-          throw new AppError('FORBIDDEN', 'setup is already completed');
-        }
         const username = input.username.toLowerCase();
-        const userId = await createBootstrapAdmin(context.db, username, input.password);
+        const userId = await setupFirstAdmin(context.db, username, input.password);
         const session = await createSession(context.db, context.config, userId, {
           ip: context.request.ip,
           userAgent: context.request.userAgent,
@@ -201,7 +195,11 @@ export function authRoutes(os: Implementer) {
         if (!user) throw new AppError('UNAUTHORIZED', 'authentication required');
         if (context.auth.pending) throw new AppError('FORBIDDEN', 'account is awaiting approval');
         // A key can never exceed its owner's current privileges.
-        const excessive = input.scopes.filter((scope) => !context.auth.globalPrivileges.has(scope));
+        const granted = new Set<Privilege>(context.auth.globalPrivileges);
+        for (const scoped of context.auth.projectPrivileges.values()) {
+          for (const privilege of scoped) granted.add(privilege);
+        }
+        const excessive = input.scopes.filter((scope) => !granted.has(scope));
         if (!context.auth.isAdmin && excessive.length > 0) {
           throw new AppError('BAD_REQUEST', 'key scopes exceed the user privileges', {
             details: excessive,

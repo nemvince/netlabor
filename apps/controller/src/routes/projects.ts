@@ -51,6 +51,15 @@ export function projectRoutes(os: Implementer, deps: AppDeps, jobs: JobService) 
         });
       }),
       update: os.projects.update.handler(async ({ input, context }) => {
+        if (
+          input.ownerId !== undefined &&
+          !hasPrivilege(context.auth, 'project.members', input.id)
+        ) {
+          throw new AppError(
+            'FORBIDDEN',
+            'changing the owner requires the project.members privilege',
+          );
+        }
         await requireUnlocked(context.db, input.id);
         return updateProject(context, {
           id: input.id,
@@ -82,6 +91,9 @@ export function projectRoutes(os: Implementer, deps: AppDeps, jobs: JobService) 
       duplicate: os.projects.duplicate.handler(async ({ input, context }) => {
         const user = context.auth.user;
         if (!user) throw new AppError('UNAUTHORIZED', 'authentication required');
+        if (!hasPrivilege(context.auth, 'project.create', null)) {
+          throw new AppError('FORBIDDEN', 'missing privilege project.create');
+        }
         const jobId = await duplicateProject(deps, jobs, {
           projectId: input.id,
           name: input.name,
@@ -164,6 +176,9 @@ export function projectRoutes(os: Implementer, deps: AppDeps, jobs: JobService) 
       },
       templates: {
         list: os.projects.templates.list.handler(async ({ context }) => {
+          const user = context.auth.user;
+          if (!user) throw new AppError('UNAUTHORIZED', 'authentication required');
+          const canManageAll = hasPrivilege(context.auth, 'template.write', null);
           const rows = await context.db.unsafe<
             {
               id: string;
@@ -173,7 +188,10 @@ export function projectRoutes(os: Implementer, deps: AppDeps, jobs: JobService) 
               created_at: Date;
             }[]
           >(
-            'SELECT id, name, description, created_by, created_at FROM project_templates ORDER BY created_at DESC',
+            canManageAll
+              ? 'SELECT id, name, description, created_by, created_at FROM project_templates ORDER BY created_at DESC'
+              : 'SELECT id, name, description, created_by, created_at FROM project_templates WHERE created_by = $1 ORDER BY created_at DESC',
+            canManageAll ? [] : [user.id],
           );
           return rows.map((row) => ({
             id: row.id,
@@ -202,22 +220,39 @@ export function projectRoutes(os: Implementer, deps: AppDeps, jobs: JobService) 
           };
         }),
         delete: os.projects.templates.delete.handler(async ({ context, input }) => {
-          const rows = await context.db.unsafe<{ id: string }[]>(
-            'DELETE FROM project_templates WHERE id = $1 RETURNING id',
+          const user = context.auth.user;
+          if (!user) throw new AppError('UNAUTHORIZED', 'authentication required');
+          const rows = await context.db.unsafe<{ created_by: string | null }[]>(
+            'SELECT created_by FROM project_templates WHERE id = $1',
             [input.id],
           );
-          if (!rows[0]) throw new AppError('NOT_FOUND', 'project template not found');
+          const existing = rows[0];
+          if (!existing) throw new AppError('NOT_FOUND', 'project template not found');
+          if (
+            existing.created_by !== user.id &&
+            !hasPrivilege(context.auth, 'template.write', null)
+          ) {
+            throw new AppError('FORBIDDEN', 'only the template creator can delete it');
+          }
+          await context.db.unsafe('DELETE FROM project_templates WHERE id = $1', [input.id]);
           return { ok: true as const };
         }),
         apply: os.projects.templates.apply.handler(async ({ input, context }) => {
           const user = context.auth.user;
           if (!user) throw new AppError('UNAUTHORIZED', 'authentication required');
-          const rows = await context.db.unsafe<{ topology: unknown }[]>(
-            'SELECT topology FROM project_templates WHERE id = $1',
+          const rows = await context.db.unsafe<{ topology: unknown; created_by: string | null }[]>(
+            'SELECT topology, created_by FROM project_templates WHERE id = $1',
             [input.templateId],
           );
-          const topology = rows[0]?.topology;
-          if (topology === undefined) throw new AppError('NOT_FOUND', 'project template not found');
+          const record = rows[0];
+          if (!record) throw new AppError('NOT_FOUND', 'project template not found');
+          if (
+            record.created_by !== user.id &&
+            !hasPrivilege(context.auth, 'template.write', null)
+          ) {
+            throw new AppError('FORBIDDEN', 'this project template is not shared with you');
+          }
+          const topology = record.topology;
           const id = newId();
           const manifest = typeof topology === 'string' ? JSON.parse(topology) : topology;
           await context.db.unsafe(

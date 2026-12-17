@@ -4,7 +4,7 @@
  */
 
 import { seedCatalog } from '@netlabor/catalog';
-import { BUILTIN_ROLES, type Privilege } from '@netlabor/contract';
+import { AppError, BUILTIN_ROLES, type Privilege } from '@netlabor/contract';
 import { migrate } from '@netlabor/db';
 import { newId } from '@netlabor/shared';
 import type { SQL } from 'bun';
@@ -66,6 +66,37 @@ export async function createBootstrapAdmin(
   const passwordHash = await Bun.password.hash(password, { algorithm: 'argon2id' });
   await db.begin(async (tx) => {
     const sql = tx as SQL;
+    await sql.unsafe(
+      'INSERT INTO users (id, username, email, display_name, password_hash, is_active) VALUES ($1, $2, NULL, $3, $4, true)',
+      [userId, username, 'Administrator', passwordHash],
+    );
+    await sql.unsafe('INSERT INTO user_roles (user_id, role_id) VALUES ($1, $2)', [
+      userId,
+      adminRoleId,
+    ]);
+  });
+  return userId;
+}
+
+/** Atomically claim a fresh controller by creating its first administrator. */
+export async function setupFirstAdmin(
+  db: SQL,
+  username: string,
+  password: string,
+): Promise<string> {
+  const roleRows = await db.unsafe<{ id: string }[]>("SELECT id FROM roles WHERE name = 'admin'");
+  const adminRoleId = roleRows[0]?.id;
+  if (!adminRoleId) throw new Error('admin role missing after seeding');
+
+  const userId = newId();
+  const passwordHash = await Bun.password.hash(password, { algorithm: 'argon2id' });
+  await db.begin(async (tx) => {
+    const sql = tx as SQL;
+    await sql.unsafe('SELECT pg_advisory_xact_lock(hashtext($1)::bigint)', ['netlabor:setup']);
+    const rows = await sql.unsafe<{ count: string }[]>('SELECT count(*)::text AS count FROM users');
+    if (Number(rows[0]?.count ?? '0') > 0) {
+      throw new AppError('FORBIDDEN', 'setup is already completed');
+    }
     await sql.unsafe(
       'INSERT INTO users (id, username, email, display_name, password_hash, is_active) VALUES ($1, $2, NULL, $3, $4, true)',
       [userId, username, 'Administrator', passwordHash],

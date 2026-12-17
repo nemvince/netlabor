@@ -140,15 +140,36 @@ export class JobService {
     return toRow(record);
   }
 
-  async list(input: JobsListInput): Promise<JobRow[]> {
+  async list(
+    input: JobsListInput,
+    scope?: { visible: 'all' | string[]; userId: string; includeGlobal?: boolean },
+  ): Promise<JobRow[]> {
+    const visible = scope?.visible ?? 'all';
+    const scoped = visible !== 'all';
     const rows = await this.db.unsafe<JobRecord[]>(
       `SELECT id, kind, state, progress, payload, result, error, created_at, updated_at
          FROM jobs
         WHERE ($1::text IS NULL OR kind = $1)
           AND ($2::text IS NULL OR state = $2)
           AND ($3::uuid IS NULL OR payload->>'projectId' = $3::text)
-        ORDER BY created_at DESC LIMIT $4 OFFSET $5`,
-      [input.kind ?? null, input.state ?? null, input.projectId ?? null, input.limit, input.offset],
+          AND (NOT $6::boolean
+               OR payload->>'projectId' = ANY($4::text[])
+               OR payload->>'userId' = $5
+               OR ($8::boolean
+                   AND payload->>'projectId' IS NULL
+                   AND payload->>'userId' IS NULL))
+        ORDER BY created_at DESC LIMIT $7 OFFSET $9`,
+      [
+        input.kind ?? null,
+        input.state ?? null,
+        input.projectId ?? null,
+        scoped ? (visible as string[]) : [],
+        scope?.userId ?? '',
+        scoped,
+        input.limit,
+        scope?.includeGlobal === true,
+        input.offset,
+      ],
     );
     return rows.map(toRow);
   }

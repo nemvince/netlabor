@@ -339,17 +339,29 @@ const pools = {
 /* ---------------------------------------------------------------- networks --- */
 
 const networks = {
-  list: proc('List shared IPv4 networks', SESSION)
-    .input(noInput)
+  list: proc(
+    'List saved IPv4 networks of a project',
+    authz({ mode: 'any', privilege: 'project.read', project: 'input.projectId' }),
+  )
+    .input(z.object({ projectId: Id }))
     .output(z.array(networksSchema.SavedNetworkRow)),
-  create: proc('Save a shared IPv4 network', SESSION)
+  create: proc(
+    'Save an IPv4 network in a project',
+    authz({ mode: 'any', privilege: 'project.write', project: 'input.projectId' }),
+  )
     .input(networksSchema.SavedNetworkCreateInput)
     .output(networksSchema.SavedNetworkRow),
-  update: proc('Update a shared IPv4 network', SESSION)
+  update: proc(
+    'Update a saved IPv4 network',
+    authz({ mode: 'any', privilege: 'project.write', project: 'network' }),
+  )
     .input(networksSchema.SavedNetworkUpdateInput)
     .output(networksSchema.SavedNetworkRow),
-  delete: proc('Delete a shared IPv4 network', SESSION)
-    .input(z.object({ id: Id }))
+  delete: proc(
+    'Delete a saved IPv4 network',
+    authz({ mode: 'any', privilege: 'project.write', project: 'network' }),
+  )
+    .input(z.object({ id: Id, projectId: Id }))
     .output(Ok),
 };
 
@@ -416,17 +428,17 @@ const marketplaceRouter = {
 };
 
 const uploads = {
-  start: proc('Start a chunked upload', authz({ mode: 'any', privilege: 'image.write' }), {
+  start: proc('Start a chunked upload', authz({ mode: 'any', privilege: 'upload.write' }), {
     route: { method: 'POST', path: '/uploads' },
   })
     .input(misc.UploadStartInput)
     .output(misc.UploadStartOutput),
-  status: proc('Read upload progress', authz({ mode: 'any', privilege: 'image.write' }), {
+  status: proc('Read upload progress', authz({ mode: 'any', privilege: 'upload.write' }), {
     route: { method: 'GET', path: '/uploads/{uploadId}' },
   })
     .input(z.object({ uploadId: Id }))
     .output(misc.UploadStatus),
-  chunk: proc('Append one chunk to an upload', authz({ mode: 'any', privilege: 'image.write' }), {
+  chunk: proc('Append one chunk to an upload', authz({ mode: 'any', privilege: 'upload.write' }), {
     route: { method: 'PUT', path: '/uploads/{uploadId}' },
   })
     .input(
@@ -439,12 +451,12 @@ const uploads = {
     .output(misc.UploadStatus),
   complete: proc(
     'Finish a chunked upload and verify its bytes',
-    authz({ mode: 'any', privilege: 'image.write' }),
+    authz({ mode: 'any', privilege: 'upload.write' }),
     { route: { method: 'POST', path: '/uploads/{uploadId}/complete' } },
   )
     .input(z.object({ uploadId: Id }))
     .output(misc.UploadStatus),
-  cancel: proc('Cancel an upload', authz({ mode: 'any', privilege: 'image.write' }), {
+  cancel: proc('Cancel an upload', authz({ mode: 'any', privilege: 'upload.write' }), {
     route: { method: 'DELETE', path: '/uploads/{uploadId}' },
   })
     .input(z.object({ uploadId: Id }))
@@ -548,7 +560,7 @@ const projectsRouter = {
   )
     .input(z.object({ id: Id }))
     .output(projects.ProjectRow),
-  create: proc('Create a project', authz({ mode: 'any', privilege: 'project.write' }))
+  create: proc('Create a project', authz({ mode: 'any', privilege: 'project.create' }))
     .input(projects.ProjectCreateInput)
     .output(projects.ProjectRow),
   update: proc(
@@ -589,7 +601,7 @@ const projectsRouter = {
     .output(projects.ProjectRow),
   duplicate: proc(
     'Duplicate a project',
-    authz({ mode: 'any', privilege: 'project.write', project: 'input.id' }),
+    authz({ mode: 'any', privilege: 'project.export', project: 'input.id' }),
   )
     .input(projects.ProjectDuplicateInput)
     .output(misc.JobRow),
@@ -608,13 +620,13 @@ const projectsRouter = {
     .output(z.file()),
   import: proc(
     'Import a netlabor.project/1 archive',
-    authz({ mode: 'any', privilege: 'project.write' }),
+    authz({ mode: 'any', privilege: 'project.create' }),
   )
     .input(projects.ProjectImportInput)
     .output(misc.JobRow),
   apply: proc(
     'Create or update a project from a declarative manifest',
-    authz({ mode: 'any', privilege: 'project.write', project: 'input.projectId' }),
+    authz({ mode: 'any', privilege: 'project.read', project: 'input.projectId' }),
   )
     .input(apply.ProjectApplyInput)
     .output(apply.ProjectApplyResult),
@@ -669,16 +681,16 @@ const projectsRouter = {
       .output(z.array(projects.ProjectTemplateRow)),
     create: proc(
       'Capture a project template from a project',
-      authz({ mode: 'any', privilege: 'project.write', project: 'input.projectId' }),
+      authz({ mode: 'any', privilege: 'project.export', project: 'input.projectId' }),
     )
       .input(projects.ProjectTemplateCreateInput)
       .output(projects.ProjectTemplateRow),
-    delete: proc('Delete a project template', authz({ mode: 'any', privilege: 'project.write' }))
+    delete: proc('Delete a project template', authz({ mode: 'session' }))
       .input(z.object({ id: Id }))
       .output(Ok),
     apply: proc(
       'Create a project from a project template',
-      authz({ mode: 'any', privilege: 'project.write' }),
+      authz({ mode: 'any', privilege: 'project.create' }),
     )
       .input(projects.ProjectTemplateApplyInput)
       .output(projects.ProjectRow),
@@ -999,13 +1011,22 @@ const linksRouter = {
     )
       .input(links.MarkerInput)
       .output(links.MarkerRow),
-    update: proc('Update or pause a marker', authz({ mode: 'any', privilege: 'link.write' }))
+    update: proc(
+      'Update or pause a marker',
+      authz({ mode: 'any', privilege: 'link.write', project: 'marker' }),
+    )
       .input(links.MarkerUpdateInput)
       .output(links.MarkerRow),
-    delete: proc('Delete a marker', authz({ mode: 'any', privilege: 'link.write' }))
+    delete: proc(
+      'Delete a marker',
+      authz({ mode: 'any', privilege: 'link.write', project: 'marker' }),
+    )
       .input(z.object({ id: Id }))
       .output(Ok),
-    hits: proc('Read recent marker hits for a link', authz({ mode: 'any', privilege: 'link.read' }))
+    hits: proc(
+      'Read recent marker hits for a link',
+      authz({ mode: 'any', privilege: 'link.read', project: 'link' }),
+    )
       .input(z.object({ linkId: Id }))
       .output(z.array(z.record(z.string(), z.unknown()))),
   },
@@ -1024,10 +1045,16 @@ const drawings = {
   )
     .input(links.DrawingCreateInput)
     .output(links.DrawingRow),
-  update: proc('Update a drawing', authz({ mode: 'any', privilege: 'drawing.write' }))
+  update: proc(
+    'Update a drawing',
+    authz({ mode: 'any', privilege: 'drawing.write', project: 'drawing' }),
+  )
     .input(links.DrawingUpdateInput)
     .output(links.DrawingRow),
-  delete: proc('Delete a drawing', authz({ mode: 'any', privilege: 'drawing.write' }))
+  delete: proc(
+    'Delete a drawing',
+    authz({ mode: 'any', privilege: 'drawing.write', project: 'drawing' }),
+  )
     .input(z.object({ id: Id }))
     .output(Ok),
 };
@@ -1047,13 +1074,22 @@ const snapshots = {
   )
     .input(projects.SnapshotCreateInput)
     .output(misc.JobRow),
-  restore: proc('Restore a project snapshot', authz({ mode: 'any', privilege: 'snapshot.write' }))
+  restore: proc(
+    'Restore a project snapshot',
+    authz({ mode: 'any', privilege: 'snapshot.write', project: 'snapshot' }),
+  )
     .input(z.object({ id: Id }))
     .output(misc.JobRow),
-  delete: proc('Delete a snapshot', authz({ mode: 'any', privilege: 'snapshot.write' }))
+  delete: proc(
+    'Delete a snapshot',
+    authz({ mode: 'any', privilege: 'snapshot.write', project: 'snapshot' }),
+  )
     .input(z.object({ id: Id }))
     .output(Ok),
-  download: proc('Download a snapshot archive', authz({ mode: 'any', privilege: 'snapshot.read' }))
+  download: proc(
+    'Download a snapshot archive',
+    authz({ mode: 'any', privilege: 'snapshot.read', project: 'snapshot' }),
+  )
     .input(z.object({ id: Id }))
     .output(z.object({ downloadUrl: z.string() })),
   downloadArchive: proc(
@@ -1152,7 +1188,7 @@ const jobs = {
   get: proc('Read one background job', authz({ mode: 'any', privilege: 'project.read' }))
     .input(z.object({ id: Id }))
     .output(misc.JobRow),
-  cancel: proc('Cancel a background job', authz({ mode: 'any', privilege: 'project.write' }))
+  cancel: proc('Cancel a background job', authz({ mode: 'any', privilege: 'project.read' }))
     .input(z.object({ id: Id }))
     .output(misc.JobRow),
 };

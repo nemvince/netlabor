@@ -64,8 +64,15 @@ function toProjectRow(record: ProjectRecord): ProjectRow {
 
 /** Project ids the caller may read: owned, granted, or everything for auditor/admin. */
 export async function visibleProjectIds(db: SQL, auth: AuthInfo): Promise<'all' | string[]> {
-  if (auth.isAdmin) return 'all';
-  if (auth.globalPrivileges.has('audit.read')) return 'all';
+  const scoped = (visible: 'all' | string[]): 'all' | string[] => {
+    const restricted = auth.apiKey?.projectIds;
+    if (!restricted || restricted.length === 0) return visible;
+    if (visible === 'all') return restricted;
+    const allowed = new Set(restricted);
+    return visible.filter((id) => allowed.has(id));
+  };
+  if (auth.isAdmin) return scoped('all');
+  if (auth.globalPrivileges.has('audit.read')) return scoped('all');
   const userId = auth.user?.id;
   if (!userId) return [];
   const rows = await db.unsafe<{ project_id: string }[]>(
@@ -77,7 +84,7 @@ export async function visibleProjectIds(db: SQL, auth: AuthInfo): Promise<'all' 
              AND gr.subject_id IN (SELECT group_id FROM group_members WHERE user_id = $1))`,
     [userId],
   );
-  return rows.map((row) => row.project_id);
+  return scoped(rows.map((row) => row.project_id));
 }
 
 export async function listProjects(

@@ -34,6 +34,7 @@ type ProjectValues = z.infer<typeof projectSchema>;
 
 function invalidateProjects() {
   void queryClient.invalidateQueries({ queryKey: orpc.projects.list.key() });
+  void queryClient.invalidateQueries({ queryKey: orpc.auth.me.key() });
 }
 
 /** Create a project with a key/value variable map and open/start policies. */

@@ -68,6 +68,7 @@ export function ApplyManifestDialog({
       void queryClient.invalidateQueries({ queryKey: orpc.nodes.list.key() });
       void queryClient.invalidateQueries({ queryKey: orpc.links.list.key() });
       void queryClient.invalidateQueries({ queryKey: orpc.drawings.list.key() });
+      void queryClient.invalidateQueries({ queryKey: orpc.auth.me.key() });
       toast.success('Manifest applied.');
     },
     onError: (error) => setServerError(messageOf(error)),

@@ -591,7 +591,7 @@ export async function importProject(
   jobs: JobService,
   input: { uploadId: string; name: string | null; userId: string; allowHostOptions?: boolean },
 ): Promise<string> {
-  const job = await jobs.create('project.import', {});
+  const job = await jobs.create('project.import', { userId: input.userId });
   void (async () => {
     try {
       const upload = await deps.db.unsafe<

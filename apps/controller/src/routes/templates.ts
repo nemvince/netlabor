@@ -1,5 +1,6 @@
 /** Template, base-config, and catalog routes. */
 
+import { AppError } from '@netlabor/contract';
 import { hasPrivilege } from '../auth/principal.ts';
 import type { Implementer } from '../implementer.ts';
 import {
@@ -33,13 +34,22 @@ export function templateRoutes(os: Implementer) {
           hasPrivilege(context.auth, 'compute.write', null),
         ),
       ),
-      update: os.templates.update.handler(async ({ input, context }) =>
-        updateTemplate(
+      update: os.templates.update.handler(async ({ input, context }) => {
+        if (input.projectId !== undefined) {
+          const targetAllowed = hasPrivilege(context.auth, 'template.write', input.projectId);
+          if (!targetAllowed) {
+            throw new AppError(
+              'FORBIDDEN',
+              'missing privilege template.write on the target project',
+            );
+          }
+        }
+        return updateTemplate(
           context.db,
           { ...input, id: input.id },
           hasPrivilege(context.auth, 'compute.write', null),
-        ),
-      ),
+        );
+      }),
       delete: os.templates.delete.handler(async ({ input, context }) => {
         await deleteTemplate(context.db, input.id);
         return { ok: true as const };

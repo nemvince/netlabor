@@ -234,10 +234,11 @@ export function hasPrivilege(
     return false;
   }
   if (auth.isAdmin) return true;
-  if (auth.globalPrivileges.has(privilege)) return true;
   if (projectId) {
-    const scoped = auth.projectPrivileges.get(projectId);
-    if (scoped?.has(privilege)) return true;
+    // Project capabilities never come from a global role: only ownership or a
+    // project grant applies. Auditor is the deliberate cross-project reader.
+    if (auth.projectPrivileges.get(projectId)?.has(privilege)) return true;
+    return privilege.endsWith('.read') && auth.globalPrivileges.has('audit.read');
   }
-  return false;
+  return auth.globalPrivileges.has(privilege);
 }

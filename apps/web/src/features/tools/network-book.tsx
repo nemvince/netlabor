@@ -1,4 +1,4 @@
-/** Shared IPv4 network inventory: global, server-side, with comments. */
+/** Project-scoped IPv4 network inventory: server-side, with comments. */
 
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
@@ -24,7 +24,15 @@ function invalidateNetworks() {
 }
 
 /** One-click "save this network" for a result row. */
-export function RememberNetworkButton({ cidr, name }: { cidr: string; name?: string }) {
+export function RememberNetworkButton({
+  cidr,
+  name,
+  projectId,
+}: {
+  cidr: string;
+  name?: string;
+  projectId: string | null;
+}) {
   const save = useMutation({
     ...orpc.networks.create.mutationOptions(),
     onSuccess: (saved) => {
@@ -37,9 +45,12 @@ export function RememberNetworkButton({ cidr, name }: { cidr: string; name?: str
     <Button
       type="button"
       aria-label={`Save ${cidr} to Networks`}
-      title="Save to Networks"
-      disabled={save.isPending}
-      onClick={() => save.mutate({ cidr, name })}
+      title={projectId ? 'Save to project Networks' : 'Select a project first'}
+      disabled={!projectId || save.isPending}
+      onClick={() => {
+        if (!projectId) return;
+        save.mutate({ projectId, cidr, name });
+      }}
       variant="ghost"
       size="xs"
     >
@@ -48,9 +59,13 @@ export function RememberNetworkButton({ cidr, name }: { cidr: string; name?: str
   );
 }
 
-/** The shared network list, with add, inline edit, and delete. */
-export function NetworksTool() {
-  const networks = useQuery({ ...orpc.networks.list.queryOptions({ input: {} }), retry: false });
+/** The project's network list, with add, inline edit, and delete. */
+export function NetworksTool({ projectId }: { projectId: string | null }) {
+  const networks = useQuery({
+    ...orpc.networks.list.queryOptions({ input: { projectId: projectId ?? '' } }),
+    enabled: projectId !== null,
+    retry: false,
+  });
   const [name, setName] = useState('');
   const [cidr, setCidr] = useState('10.0.0.0/24');
   const [comment, setComment] = useState('');
@@ -100,8 +115,12 @@ export function NetworksTool() {
       setError(caught instanceof Error ? caught.message : String(caught));
       return;
     }
+    if (!projectId) {
+      setError('Select a project first.');
+      return;
+    }
     setError(null);
-    create.mutate({ cidr: normalized, name: name.trim() || undefined, comment });
+    create.mutate({ projectId, cidr: normalized, name: name.trim() || undefined, comment });
   }
 
   function startEdit(network: { id: string; name: string; cidr: string; comment: string }) {
@@ -122,19 +141,23 @@ export function NetworksTool() {
     }
     update.mutate({
       id,
+      projectId: projectId ?? '',
       cidr: normalized,
       name: editName.trim(),
       comment: editComment,
     });
   }
 
-  const rows = networks.data ?? [];
+  if (!projectId) {
+    return <Notice tone="info">Select a project to view or save its networks.</Notice>;
+  }
 
+  const rows = networks.data ?? [];
   return (
     <div className="mt-4 flex flex-col gap-3">
       <p className="max-w-2xl text-[12px]" style={{ color: 'var(--color-ink-faint)' }}>
-        Shared across projects and visible to every signed-in user. Save a network from any subnet
-        tool, or add one by hand with a name and comment so everyone can keep track of it.
+        Saved networks belong to this project. Save one from any subnet tool, or add one by hand
+        with a name and comment for the project&apos;s team.
       </p>
       <div className="nb-panel p-3">
         <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)_auto]">
@@ -178,7 +201,7 @@ export function NetworksTool() {
         {error ? <Notice tone="error">{error}</Notice> : null}
       </div>
       {networks.isPending ? (
-        <Loading label="Reading shared networks…" />
+        <Loading label="Reading project networks…" />
       ) : networks.isError ? (
         <Notice tone="error">{messageOf(networks.error)}</Notice>
       ) : rows.length === 0 ? (
@@ -290,7 +313,7 @@ export function NetworksTool() {
                             aria-label={`Remove ${network.name}`}
                             title="Remove from Networks"
                             disabled={remove.isPending}
-                            onClick={() => remove.mutate({ id: network.id })}
+                            onClick={() => remove.mutate({ id: network.id, projectId })}
                             variant="ghost"
                             size="xs"
                           >
