@@ -34,6 +34,7 @@ function serializeError(err: unknown): unknown {
       name: err.name,
       message: err.message,
       stack: err.stack,
+      ...('details' in err && err.details !== undefined ? { details: err.details } : {}),
       ...(err.cause ? { cause: err.cause } : {}),
     };
   }

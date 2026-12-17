@@ -273,9 +273,12 @@ export async function handleCallback(
   if (state.providerId !== providerId) throw new AppError('BAD_REQUEST', 'OIDC provider mismatch');
 
   const { provider, configuration } = await clientConfiguration(db, config, providerId);
+  // Behind a TLS-terminating proxy the request URL is http:// while the
+  // authorization request used config.publicUrl; Entra requires them to match.
+  const exchangeUrl = new URL(`${callbackUrl.pathname}${callbackUrl.search}`, config.publicUrl);
   let tokens: client.TokenEndpointResponse & client.TokenEndpointResponseHelpers;
   try {
-    tokens = await client.authorizationCodeGrant(configuration, callbackUrl, {
+    tokens = await client.authorizationCodeGrant(configuration, exchangeUrl, {
       pkceCodeVerifier: state.verifier,
       expectedState: state.state,
       expectedNonce: state.nonce,
