@@ -144,6 +144,36 @@ export async function checkUpdate(deps: AppDeps): Promise<CheckResult> {
   };
 }
 
+/** Agent release assets for the currently selected update channel. */
+export async function agentRelease(deps: AppDeps): Promise<{
+  version: string;
+  assets: Record<'x64' | 'arm64', { url: string; sha256: string }>;
+}> {
+  const settings = await getSettings(deps.db);
+  const channel: UpdateChannel = settings['update.channel'] === 'nightly' ? 'nightly' : 'stable';
+  const release = await github<Release>(
+    channel === 'nightly' ? `/releases/tags/${NIGHTLY_TAG}` : '/releases/latest',
+  );
+  if (!release) throw new AppError('BAD_REQUEST', 'no agent release is published');
+  const assetUrl = new Map(release.assets.map((asset) => [asset.name, asset.browser_download_url]));
+  const sumsUrl = assetUrl.get('SHA256SUMS');
+  if (!sumsUrl) throw new AppError('INTERNAL', `release ${release.tag_name} has no SHA256SUMS`);
+  const sums = parseChecksums(new TextDecoder().decode(await download(sumsUrl)));
+  const pick = (arch: 'x64' | 'arm64') => {
+    const name = `netlabor-agent-linux-${arch}`;
+    const url = assetUrl.get(name);
+    const sha256 = sums.get(name);
+    if (!url || !sha256) {
+      throw new AppError('INTERNAL', `release ${release.tag_name} has no ${name}`);
+    }
+    return { url, sha256 };
+  };
+  return {
+    version: release.tag_name.replace(/^v/, ''),
+    assets: { x64: pick('x64'), arm64: pick('arm64') },
+  };
+}
+
 async function download(url: string): Promise<Uint8Array> {
   let response: Response;
   try {

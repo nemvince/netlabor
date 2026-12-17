@@ -65,10 +65,12 @@ interface NavItem {
   icon: Icon;
   /** Any one of these privileges reveals the entry; absent means signed-in. */
   requires?: string[];
+  /** Students cannot manage the compute fleet and do not need its page. */
+  hiddenForStudents?: boolean;
 }
 
 const PRIMARY: NavItem[] = [
-  { to: '/', label: 'Overview', icon: LayoutDashboard },
+  { to: '/', label: 'Home', icon: LayoutDashboard },
   {
     to: '/projects',
     label: 'Projects',
@@ -76,7 +78,13 @@ const PRIMARY: NavItem[] = [
     requires: ['project.read', 'project.create'],
   },
   { to: '/groups', label: 'Groups', icon: UsersThree },
-  { to: '/computes', label: 'Computes', icon: Server, requires: ['compute.read'] },
+  {
+    to: '/computes',
+    label: 'Computes',
+    icon: Server,
+    requires: ['compute.read'],
+    hiddenForStudents: true,
+  },
   {
     to: '/library',
     label: 'Library',
@@ -280,7 +288,15 @@ export function AppShell({ children }: { children: ReactNode }) {
     },
   });
 
-  const primaryItems = me ? PRIMARY.filter((item) => item.requires?.some(can) ?? true) : PRIMARY;
+  const studentOnly =
+    me !== null &&
+    me.roles.includes('student') &&
+    !me.roles.some((role) => role === 'admin' || role === 'operator');
+  const primaryItems = me
+    ? PRIMARY.filter(
+        (item) => (!item.hiddenForStudents || !studentOnly) && (item.requires?.some(can) ?? true),
+      )
+    : PRIMARY;
   const settingsItems = me ? SETTINGS_ITEMS.filter((item) => item.requires?.some(can) ?? true) : [];
 
   return (

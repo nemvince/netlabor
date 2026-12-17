@@ -42,7 +42,7 @@ export function createAppRouter(deps: AppDeps) {
       }),
     },
     auth: authRoutes(os),
-    ...computeRoutes(os),
+    ...computeRoutes(os, deps),
     ...projectRoutes(os, deps, jobs),
     ...networkRoutes(os),
     ...nodeRoutes(os),

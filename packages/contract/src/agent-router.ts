@@ -29,6 +29,26 @@ export const AgentInfo = z.object({
   startedAt: Timestamp,
 });
 
+const AgentUpdateAsset = z.object({
+  url: z.string().url(),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+});
+
+export const AgentUpdateInput = z.object({
+  version: z.string(),
+  assets: z.object({
+    x64: AgentUpdateAsset,
+    arm64: AgentUpdateAsset,
+  }),
+});
+export type AgentUpdateInput = z.infer<typeof AgentUpdateInput>;
+
+export const AgentUpdateResult = z.object({
+  version: z.string(),
+  restarting: z.boolean(),
+});
+export type AgentUpdateResult = z.infer<typeof AgentUpdateResult>;
+
 export const AgentProjectMeta = z.object({
   projectId: Id,
   slot: z.number().int(),
@@ -302,6 +322,10 @@ export const agentRouter = {
   info: proc('Agent version, host identity, and underlay assignment')
     .input(z.object({}))
     .output(AgentInfo),
+
+  update: proc('Download, verify, and replace the agent binary, then restart')
+    .input(AgentUpdateInput)
+    .output(AgentUpdateResult),
 
   capabilities: proc('Detected emulator binaries and kernel dataplane support')
     .input(z.object({}))

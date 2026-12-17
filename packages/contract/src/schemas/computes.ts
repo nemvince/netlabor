@@ -102,6 +102,12 @@ export const ComputePingResult = z.object({
   latencyMs: z.number(),
 });
 
+export const ComputeAgentUpdate = z.object({
+  version: z.string(),
+  restarting: z.boolean(),
+});
+export type ComputeAgentUpdate = z.infer<typeof ComputeAgentUpdate>;
+
 export const PoolRow = z.object({
   id: Id,
   name: z.string(),

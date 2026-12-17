@@ -1,11 +1,13 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { PROJECT_ROLE_NAMES } from '@netlabor/contract';
+import type { DirectoryUser } from '@netlabor/contract';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   CopyIcon as Copy,
   LinkIcon as Link2,
   TrashIcon as Trash2,
   UserPlusIcon as UserPlus,
+  XIcon as X,
 } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -14,6 +16,7 @@ import { Field, Input, Select } from '../../components/field.tsx';
 import { Notice } from '../../components/notice.tsx';
 import { Loading, Spinner } from '../../components/page.tsx';
 import { Table, TBody, Td, THead, Th, Tr } from '../../components/table.tsx';
+import { UserPicker } from '../../components/user-picker.tsx';
 import { client, orpc } from '../../lib/api.ts';
 import { messageOf } from '../../lib/errors.ts';
 import { queryClient } from '../../lib/query-client.ts';
@@ -38,17 +41,11 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [ttlHours, setTtlHours] = useState(24);
-  const [userSearch, setUserSearch] = useState('');
+  const [selectedUser, setSelectedUser] = useState<DirectoryUser | null>(null);
   const [createdLink, setCreatedLink] = useState<{ path: string; expiresAt: string } | null>(null);
 
   const grants = useQuery({
     ...orpc.grants.list.queryOptions({ input: { projectId } }),
-    retry: false,
-  });
-  const users = useQuery({
-    ...orpc.users.lookup.queryOptions({
-      input: { limit: 50, ...(userSearch.trim() ? { search: userSearch.trim() } : {}) },
-    }),
     retry: false,
   });
   const groups = useQuery({
@@ -69,6 +66,7 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
   // reset subject when type changes.
   useEffect(() => {
     form.setValue('subjectId', '');
+    setSelectedUser(null);
   }, [subjectType, form]);
 
   const create = useMutation({
@@ -77,6 +75,7 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
       setError(null);
       setNotice(`${grant.subjectName} now holds the ${grant.roleName} role on this project.`);
       form.reset({ subjectType: grant.subjectType, subjectId: '', roleId: '' });
+      setSelectedUser(null);
       invalidateGrants();
     },
     onError: (createError) => setError(messageOf(createError)),
@@ -160,12 +159,9 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
     return leftIndex - rightIndex;
   });
   const subjectOptions =
-    subjectType === 'user'
-      ? (users.data ?? []).map((user) => ({
-          id: user.id,
-          label: user.displayName ? `${user.displayName} (${user.username})` : user.username,
-        }))
-      : (groups.data ?? []).map((group) => ({ id: group.id, label: group.name }));
+    subjectType === 'group'
+      ? (groups.data ?? []).map((group) => ({ id: group.id, label: group.name }))
+      : [];
 
   const pending = create.isPending || remove.isPending || changeRole.isPending;
   const linkPending = createLink.isPending || revokeLink.isPending;
@@ -348,14 +344,44 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
           <UserPlus size={13} aria-hidden /> Grant access
         </div>
         {subjectType === 'user' ? (
-          <Field label="Search people" htmlFor="grant-user-search">
-            <Input
-              id="grant-user-search"
-              value={userSearch}
-              placeholder="name or username"
-              onChange={(event) => setUserSearch(event.target.value)}
-            />
-          </Field>
+          <div className="flex flex-col gap-1.5">
+            <input type="hidden" {...form.register('subjectId')} />
+            {selectedUser ? (
+              <div className="flex items-center gap-2">
+                <span
+                  className="inline-flex items-center gap-1 rounded-sm border px-2 py-0.5 text-[11px]"
+                  style={{ borderColor: 'var(--color-rule)' }}
+                >
+                  {selectedUser.displayName ?? selectedUser.username}
+                  <span style={{ color: 'var(--color-ink-faint)' }}>@{selectedUser.username}</span>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${selectedUser.username}`}
+                    onClick={() => {
+                      setSelectedUser(null);
+                      form.setValue('subjectId', '', { shouldDirty: true });
+                    }}
+                  >
+                    <X size={10} aria-hidden />
+                  </button>
+                </span>
+              </div>
+            ) : (
+              <UserPicker
+                id="grant-user-search"
+                label="Invite people"
+                onSelect={(user) => {
+                  setSelectedUser(user);
+                  form.setValue('subjectId', user.id, { shouldDirty: true, shouldValidate: true });
+                }}
+              />
+            )}
+            {form.formState.errors.subjectId?.message ? (
+              <p className="text-[11px] text-destructive" role="alert">
+                {form.formState.errors.subjectId.message}
+              </p>
+            ) : null}
+          </div>
         ) : null}
         <div className="grid grid-cols-[120px_1fr_170px] gap-2">
           <Field label="Member type" htmlFor="grant-subject-type">
@@ -364,22 +390,29 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
               <option value="group">Group</option>
             </Select>
           </Field>
-          <Field
-            label={subjectType === 'user' ? 'User' : 'Group'}
-            htmlFor="grant-subject-id"
-            error={form.formState.errors.subjectId?.message}
-          >
-            <Select id="grant-subject-id" disabled={pending} {...form.register('subjectId')}>
-              <option value="">
-                {subjectType === 'user' ? 'Choose a user' : 'Choose a group'}
-              </option>
-              {subjectOptions.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.label}
-                </option>
-              ))}
-            </Select>
-          </Field>
+          {subjectType === 'group' ? (
+            <Field
+              label="Group"
+              htmlFor="grant-subject-id"
+              error={form.formState.errors.subjectId?.message}
+            >
+              <Select id="grant-subject-id" disabled={pending} {...form.register('subjectId')}>
+                <option value="">Choose a group</option>
+                {subjectOptions.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          ) : (
+            <div
+              className="flex flex-col justify-end pb-1 text-[11px]"
+              style={{ color: 'var(--color-ink-faint)' }}
+            >
+              {selectedUser ? 'Selected above' : 'Search for a person to invite above'}
+            </div>
+          )}
           <Field label="Role" htmlFor="grant-role" error={form.formState.errors.roleId?.message}>
             <Select id="grant-role" disabled={pending} {...form.register('roleId')}>
               <option value="">Choose a role</option>

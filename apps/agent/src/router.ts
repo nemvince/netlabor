@@ -1,6 +1,7 @@
 /** Agent RPC router: state reporting and project lifecycle. */
 
-import { cp } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { chmod, cp, rename, rm, writeFile } from 'node:fs/promises';
 import {
   type AgentCapabilities,
   type AgentProjectMeta,
@@ -102,6 +103,49 @@ export function createAgentRouter(ctx: AgentContext) {
     })),
 
     capabilities: os.capabilities.handler(() => ctx.capabilities),
+
+    update: os.update.handler(async ({ input }) => {
+      if (!Bun.isStandaloneExecutable) {
+        throw new AppError('BAD_REQUEST', 'self-update requires a compiled agent binary');
+      }
+      const arch = process.arch === 'x64' || process.arch === 'arm64' ? process.arch : null;
+      if (!arch) throw new AppError('BAD_REQUEST', `updates are not published for ${process.arch}`);
+      const asset = input.assets[arch];
+      let response: Response;
+      try {
+        response = await fetch(asset.url, {
+          headers: { 'user-agent': 'netlabor-agent' },
+          signal: AbortSignal.timeout(300_000),
+        });
+      } catch (error) {
+        throw new AppError('AGENT_ERROR', 'could not download the agent update', {
+          details: String(error),
+        });
+      }
+      if (!response.ok) {
+        throw new AppError('AGENT_ERROR', `agent update download returned ${response.status}`);
+      }
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      const digest = createHash('sha256').update(bytes).digest('hex');
+      if (digest !== asset.sha256) {
+        throw new AppError('BAD_REQUEST', 'downloaded update does not match its sha256');
+      }
+      const execPath = process.execPath;
+      const nextPath = `${execPath}.new`;
+      await rm(nextPath, { force: true });
+      try {
+        await writeFile(nextPath, bytes, { mode: 0o755 });
+        await chmod(nextPath, 0o755);
+        await rename(nextPath, execPath);
+      } catch (error) {
+        await rm(nextPath, { force: true }).catch(() => undefined);
+        throw new AppError('INTERNAL', 'could not install the agent update', {
+          details: String(error),
+        });
+      }
+      setTimeout(() => process.kill(process.pid, 'SIGTERM'), 1000);
+      return { version: input.version, restarting: true };
+    }),
 
     state: os.state.handler(async () => {
       const projects: AgentProjectMeta[] = ctx.registry

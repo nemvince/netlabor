@@ -1,7 +1,8 @@
 /** Compute and pool routes. */
 
 import { AppError, type ComputePingResult } from '@netlabor/contract';
-import type { Implementer } from '../implementer.ts';
+import type { AppDeps, Implementer } from '../implementer.ts';
+import { agentRelease } from '../services/updates.ts';
 import {
   agentEnvironment,
   computeStats,
@@ -17,7 +18,7 @@ import {
   upsertPool,
 } from '../services/computes.ts';
 
-export function computeRoutes(os: Implementer) {
+export function computeRoutes(os: Implementer, deps: AppDeps) {
   return {
     computes: {
       list: os.computes.list.handler(async ({ context }) => listComputes(context.db)),
@@ -85,6 +86,17 @@ export function computeRoutes(os: Implementer) {
       stats: os.computes.stats.handler(async ({ input, context }) =>
         computeStats({ ...context }, input.id),
       ),
+      updateAgent: os.computes.updateAgent.handler(async ({ input, context }) => {
+        const release = await agentRelease(deps);
+        const result = await context.agents.callLong(input.id, (agent) =>
+          agent.update({
+            version: release.version,
+            assets: release.assets,
+          }),
+        );
+        context.agents.invalidate(input.id);
+        return result;
+      }),
       dockerImages: {
         list: os.computes.dockerImages.list.handler(async ({ input, context }) => {
           const images = await context.agents.call(input.id, (agent) =>

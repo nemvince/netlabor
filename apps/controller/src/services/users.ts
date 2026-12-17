@@ -223,13 +223,18 @@ export async function lookupUsers(
   db: SQL,
   input: { search?: string; limit: number },
 ): Promise<Array<{ id: string; username: string; displayName: string | null }>> {
+  const search = input.search?.trim();
+  if (!search) return [];
   const rows = await db.unsafe<{ id: string; username: string; display_name: string | null }[]>(
     `SELECT id, username, display_name FROM users
       WHERE is_active = true
-        AND ($1::text IS NULL OR username ILIKE '%' || $1 || '%' OR display_name ILIKE '%' || $1 || '%')
-      ORDER BY display_name NULLS LAST, username ASC
+        AND (username ILIKE '%' || $1 || '%' OR display_name ILIKE '%' || $1 || '%')
+      ORDER BY
+        (username ILIKE $1 || '%' OR display_name ILIKE $1 || '%') DESC,
+        display_name NULLS LAST,
+        username ASC
       LIMIT $2`,
-    [input.search ?? null, input.limit],
+    [search, input.limit],
   );
   return rows.map((row) => ({
     id: row.id,

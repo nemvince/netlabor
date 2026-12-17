@@ -14,6 +14,7 @@ import { Field, Input, Textarea } from '../components/field.tsx';
 import { Notice } from '../components/notice.tsx';
 import { Loading, Page, PageHeader, Section } from '../components/page.tsx';
 import { Table, TBody, Td, THead, Th, Tr } from '../components/table.tsx';
+import { UserPicker } from '../components/user-picker.tsx';
 import { useMe } from '../features/auth/use-me.ts';
 import { orpc } from '../lib/api.ts';
 import { messageOf } from '../lib/errors.ts';
@@ -155,19 +156,12 @@ export function GroupsPage() {
 function GroupDialog({ group, onClose }: { group: GroupRow | null; onClose: () => void }) {
   const [name, setName] = useState(group?.name ?? '');
   const [description, setDescription] = useState(group?.description ?? '');
-  const [search, setSearch] = useState('');
   const [memberIds, setMemberIds] = useState<string[]>([]);
   const [knownUsers, setKnownUsers] = useState<Record<string, DirectoryUser>>({});
   const [error, setError] = useState<string | null>(null);
   const members = useQuery({
     ...orpc.groups.members.queryOptions({ input: { id: group?.id ?? '' } }),
     enabled: group !== null,
-    retry: false,
-  });
-  const directory = useQuery({
-    ...orpc.users.lookup.queryOptions({
-      input: { limit: 50, ...(search.trim() ? { search: search.trim() } : {}) },
-    }),
     retry: false,
   });
 
@@ -180,15 +174,6 @@ function GroupDialog({ group, onClose }: { group: GroupRow | null; onClose: () =
       return next;
     });
   }, [group, members.data]);
-
-  useEffect(() => {
-    if (!directory.data) return;
-    setKnownUsers((previous) => {
-      const next = { ...previous };
-      for (const user of directory.data) next[user.id] = user;
-      return next;
-    });
-  }, [directory.data]);
 
   const create = useMutation({
     ...orpc.groups.create.mutationOptions(),
@@ -207,7 +192,6 @@ function GroupDialog({ group, onClose }: { group: GroupRow | null; onClose: () =
     onError: (mutationError) => setError(messageOf(mutationError)),
   });
 
-  const candidates = (directory.data ?? []).filter((user) => !memberIds.includes(user.id));
   const pending = create.isPending || update.isPending;
   // Saving before the existing roster loads would send an empty memberIds and
   // wipe the group's membership.
@@ -304,44 +288,12 @@ function GroupDialog({ group, onClose }: { group: GroupRow | null; onClose: () =
                   })}
                 </ul>
               )}
-              <Field label={group ? 'Find people' : 'Invite people'} htmlFor="group-member-search">
-                <Input
-                  id="group-member-search"
-                  value={search}
-                  placeholder="name or username"
-                  onChange={(event) => setSearch(event.target.value)}
-                />
-              </Field>
-              {directory.isPending ? (
-                <Loading label="Searching people…" />
-              ) : directory.isError ? (
-                <Notice tone="error">{messageOf(directory.error)}</Notice>
-              ) : candidates.length > 0 ? (
-                <ul className="flex max-h-36 flex-col gap-1 overflow-y-auto">
-                  {candidates.map((user) => (
-                    <li key={user.id} className="flex items-center gap-2 text-[12px]">
-                      <span className="min-w-0 truncate">
-                        {user.displayName
-                          ? `${user.displayName} (${user.username})`
-                          : user.username}
-                      </span>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="xs"
-                        className="ml-auto"
-                        onClick={() => addMember(user)}
-                      >
-                        <Plus size={11} aria-hidden /> Add
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-[11px]" style={{ color: 'var(--color-ink-faint)' }}>
-                  No matching people.
-                </p>
-              )}
+              <UserPicker
+                id="group-member-search"
+                label={group ? 'Find people' : 'Invite people'}
+                excludeIds={memberIds}
+                onSelect={addMember}
+              />
             </>
           )}
         </div>

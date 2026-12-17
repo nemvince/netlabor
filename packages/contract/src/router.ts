@@ -296,6 +296,12 @@ const computesRouter = {
   ping: proc('Contact a compute agent', authz({ mode: 'any', privilege: 'compute.write' }))
     .input(z.object({ id: Id }))
     .output(computes.ComputePingResult),
+  updateAgent: proc(
+    'Update the agent binary on a compute to the selected release channel',
+    authz({ mode: 'any', privilege: 'compute.write' }),
+  )
+    .input(z.object({ id: Id }))
+    .output(computes.ComputeAgentUpdate),
   stats: proc(
     'Read CPU, memory, and disk statistics of a compute',
     authz({ mode: 'any', privilege: 'compute.read' }),

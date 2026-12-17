@@ -2,6 +2,7 @@ import type { ComputeRow } from '@netlabor/contract';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   ActivityIcon as Activity,
+  ArrowUpIcon as ArrowUp,
   GaugeIcon as Gauge,
   KeyIcon as KeyRound,
   PencilIcon as Pencil,
@@ -15,6 +16,7 @@ import { ConfirmDialog } from '../components/confirm-dialog.tsx';
 import { EmptyState } from '../components/empty-state.tsx';
 import { Loading, Page, PageHeader, Spinner } from '../components/page.tsx';
 import { Table, TBody, Td, THead, Th, Tr } from '../components/table.tsx';
+import { toast } from '../components/toast.tsx';
 import { PoolsSection } from '../features/admin/pool-section.tsx';
 import { NotAllowed } from '../features/auth/require-auth.tsx';
 import { useMe } from '../features/auth/use-me.ts';
@@ -76,8 +78,23 @@ export function ComputesPage() {
     },
   });
 
+  const updateAgent = useMutation({
+    ...orpc.computes.updateAgent.mutationOptions(),
+    onSuccess: (result, variables) => {
+      const name = computes.data?.find((compute) => compute.id === variables.id)?.name;
+      toast.success(
+        `Agent ${name ? `on ${name}` : ''} is updating to ${result.version} and restarting.`,
+      );
+      void queryClient.invalidateQueries({ queryKey: orpc.computes.list.key() });
+    },
+    onError: (error) => toast.error(messageOf(error)),
+  });
+
   if (!me) return <Loading label="Loading account…" />;
-  if (!canRead) return <NotAllowed requirement="compute.read" />;
+  const studentOnly =
+    me.roles.includes('student') &&
+    !me.roles.some((role) => role === 'admin' || role === 'operator');
+  if (!canRead || studentOnly) return <NotAllowed requirement="compute administration" />;
 
   return (
     <Page>
@@ -221,6 +238,23 @@ export function ComputesPage() {
                         </Button>
                         {canWrite ? (
                           <>
+                            <Button
+                              type="button"
+                              title={`Update agent on ${compute.name}`}
+                              aria-label={`Update agent on ${compute.name}`}
+                              disabled={
+                                updateAgent.isPending && updateAgent.variables?.id === compute.id
+                              }
+                              onClick={() => updateAgent.mutate({ id: compute.id })}
+                              variant="ghost"
+                              size="xs"
+                            >
+                              {updateAgent.isPending && updateAgent.variables?.id === compute.id ? (
+                                <Spinner size={13} />
+                              ) : (
+                                <ArrowUp size={13} aria-hidden />
+                              )}
+                            </Button>
                             <Button
                               type="button"
                               title={`Edit ${compute.name}`}
